@@ -8,6 +8,8 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
+local Lighting = game:GetService("Lighting")
+local Stats = game:GetService("Stats")
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
 
@@ -16,21 +18,72 @@ local LocalPlayer = Players.LocalPlayer
 local Library = {}
 Library.__index = Library
 
-local DEFAULT_LOGO_URL = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png"
-local LOGO_CACHE_FILE = "DualfateHub_logo_v1.png"
+local DEFAULT_LOGO_URL = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo_df.png"
+local LOGO_CACHE_FILE = "DualfateHub_logo_df_v2.png"
 local LOCALES_URL = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/locales.luau"
 local LANG_CACHE_FILE = "DualfateHub_lang.txt"
 
 -- ============================================================================
--- SUPERCAR SHOWCASE ASSETS (Supports https:// URLs OR rbxassetid:// Decal IDs)
+-- OFFICIAL Z-SERIES BRAND ASSETS (CockpitBG, Hypercar, LogoDF)
+-- Supports https:// URLs (auto-cached via getcustomasset) OR rbxassetid:// IDs
 -- ============================================================================
 local CAR_CACHE_DIR = "DualfateHub"
+local ASSETS = {
+	CockpitBG = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/cockpit_bg.png",
+	Hypercar = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/hypercar.png",
+	LogoDF = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo_df.png",
+}
+Library.ASSETS = ASSETS
+
 local CarAssets = {
 	Rear = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/car_rear.png",
 	Side = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/car_side.png",
 	Front = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/car_front.png",
 }
 Library.CarAssets = CarAssets
+
+local cachedNamedAssets = {}
+local function ResolveNamedAsset(key)
+	if cachedNamedAssets[key] then
+		return cachedNamedAssets[key]
+	end
+	local src = ASSETS[key]
+	if type(src) ~= "string" or src == "" then
+		return ""
+	end
+	if string.sub(src, 1, 13) == "rbxassetid://" or string.sub(src, 1, 13) == "rbxthumb://" then
+		cachedNamedAssets[key] = src
+		return src
+	end
+	if string.sub(src, 1, 4) == "http" then
+		local ok, resolved = pcall(function()
+			local customFn = (type(getcustomasset) == "function" and getcustomasset)
+				or (type(getsynasset) == "function" and getsynasset)
+			if not customFn or type(writefile) ~= "function" then
+				return ""
+			end
+			if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(CAR_CACHE_DIR) then
+				pcall(makefolder, CAR_CACHE_DIR)
+			end
+			local filePath = CAR_CACHE_DIR .. "/asset_" .. string.lower(key) .. "_v1.png"
+			if not (type(isfile) == "function" and isfile(filePath)) then
+				local bytes = game:HttpGet(src)
+				if type(bytes) == "string" and #bytes > 100 then
+					writefile(filePath, bytes)
+				end
+			end
+			if type(isfile) == "function" and isfile(filePath) then
+				return customFn(filePath)
+			end
+			return ""
+		end)
+		if ok and type(resolved) == "string" and resolved ~= "" then
+			cachedNamedAssets[key] = resolved
+			return resolved
+		end
+	end
+	return ""
+end
 
 -- ============================================================================
 -- 1. LOCALIZATION ENGINE (Vietnamese Gen Z default + live English toggle)
@@ -341,7 +394,7 @@ local function AttachTapBounce(btn, strokeObj, getRestColor)
 	end)
 end
 
--- Staggered Cascade Entrance (0.025s per card in High-End mode; disabled in Low-End)
+-- Staggered Cascade Entrance (0.025s per card: Scale 0.92 -> 1.0 + Transparency 1 -> 0; High-End only)
 local cascadeTokens = setmetatable({}, { __mode = "k" })
 local function CascadeChildren(container)
 	if perfMode == "low" or not container or not container.Parent then return end
@@ -356,15 +409,71 @@ local function CascadeChildren(container)
 			if not sc then
 				sc = Create("UIScale", { Name = "TapBounceScale", Scale = 1, Parent = child })
 			end
-			sc.Scale = 0.9
+			local targetBg = child:GetAttribute("OrigBgTrans")
+			if targetBg == nil then
+				targetBg = child.BackgroundTransparency
+				child:SetAttribute("OrigBgTrans", targetBg)
+			end
+			sc.Scale = 0.92
+			if targetBg < 0.95 then
+				child.BackgroundTransparency = 1
+			end
 			local delaySec = (idx - 1) * 0.025
 			task.delay(delaySec, function()
 				if cascadeTokens[container] == tok and sc and sc.Parent then
 					PlayTween(sc, AnimPresets.SlidePage, { Scale = 1 })
+					if targetBg < 0.95 then
+						PlayTween(child, AnimPresets.SlidePage, { BackgroundTransparency = targetBg })
+					end
 				end
 			end)
 		end
 	end
+end
+
+-- Shared Rotating Neon UIStroke UIGradient Manager (High-End only; zero extra threads)
+local rotatingStrokeGrads = setmetatable({}, { __mode = "k" })
+local strokeRotConn = nil
+
+local function EnsureStrokeRotLoop()
+	if strokeRotConn then return end
+	strokeRotConn = TrackConn(RunService.RenderStepped:Connect(function(dt)
+		if perfMode ~= "high" then return end
+		for grad in pairs(rotatingStrokeGrads) do
+			if grad and grad.Parent then
+				grad.Rotation = (grad.Rotation + dt * 95) % 360
+			else
+				rotatingStrokeGrads[grad] = nil
+			end
+		end
+	end))
+end
+
+local function SetStrokeGlow(strokeObj, enabled, accentColor)
+	if not strokeObj then return end
+	local existing = strokeObj:FindFirstChild("NeonRotGrad")
+	if not enabled or perfMode == "low" then
+		if existing then
+			rotatingStrokeGrads[existing] = nil
+			existing:Destroy()
+		end
+		return
+	end
+	local col = accentColor or Theme.Accent
+	if not existing then
+		existing = Create("UIGradient", {
+			Name = "NeonRotGrad",
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, col),
+				ColorSequenceKeypoint.new(0.35, Theme.SilverBright),
+				ColorSequenceKeypoint.new(0.7, col),
+				ColorSequenceKeypoint.new(1, Theme.BorderMain),
+			}),
+			Parent = strokeObj,
+		})
+	end
+	rotatingStrokeGrads[existing] = true
+	EnsureStrokeRotLoop()
 end
 
 local function GetGuiParent()
@@ -640,7 +749,7 @@ local function BuildCarShowcase(parent, sizeUDim, posUDim, zBase)
 	return container
 end
 
-local function MakeDraggable(dragHandle, targetFrame, onClick)
+local function MakeDraggable(dragHandle, targetFrame, onClick, onDragEnd)
 	local dragging, moved = false, false
 	local dragInput, startPos, startInputPos = nil, nil, nil
 	TrackConn(dragHandle.InputBegan:Connect(function(input)
@@ -652,7 +761,11 @@ local function MakeDraggable(dragHandle, targetFrame, onClick)
 				if input.UserInputState == Enum.UserInputState.End then
 					local wasMoved = moved
 					dragging = false
-					if not wasMoved and onClick then onClick() end
+					if not wasMoved then
+						if onClick then onClick() end
+					elseif onDragEnd then
+						onDragEnd()
+					end
 				end
 			end)
 		end
@@ -678,41 +791,74 @@ local activeScreenGui = nil
 local activeMainFrame = nil
 local activeMainScale = nil
 local activeBaseSafeScale = 1
+local activeFloatBtn = nil
+local activeSafeCenterPos = UDim2.new(0.5, 0, 0.5, 0)
 local activeNotifyContainer = nil
 local activeLogoAsset = ""
 local onboardingDone = false
 local isVisible = false
 local menuVisToken = 0
 
+local function GetFloatCenterUDim()
+	if activeFloatBtn and activeFloatBtn.Parent then
+		local p = activeFloatBtn.AbsolutePosition
+		local s = activeFloatBtn.AbsoluteSize
+		return UDim2.fromOffset(math.floor(p.X + s.X * 0.5), math.floor(p.Y + s.Y * 0.5))
+	end
+	return activeSafeCenterPos
+end
+
 local function SetMenuVisible(state)
 	isVisible = state
 	if not activeMainFrame then return end
 	if state and not onboardingDone then
-		-- Wait until onboarding finishes; onboarding will auto-reveal
 		return
 	end
 	menuVisToken += 1
 	local myTok = menuVisToken
 	local baseS = activeBaseSafeScale or 1
+	local floatPos = GetFloatCenterUDim()
 	if state then
 		activeMainFrame.Visible = true
-		if activeMainScale then
-			activeMainScale.Scale = baseS * 0.82
-			PlayTween(activeMainScale, AnimPresets.BounceOpen, { Scale = baseS })
-		end
 		activeMainFrame.BackgroundTransparency = 1
-		PlayTween(activeMainFrame, AnimPresets.BounceOpen, { BackgroundTransparency = (perfMode == "low") and 0 or 0.04 })
+		if perfMode == "high" then
+			activeMainFrame.Position = floatPos
+			activeMainFrame.Size = UDim2.fromOffset(48, 48)
+			if activeMainScale then activeMainScale.Scale = baseS * 0.72 end
+			PlayTween(activeMainFrame, AnimPresets.BounceOpen, {
+				Position = activeSafeCenterPos,
+				Size = UDim2.fromOffset(560, 340),
+				BackgroundTransparency = 0.04,
+			})
+			if activeMainScale then
+				PlayTween(activeMainScale, AnimPresets.BounceOpen, { Scale = baseS })
+			end
+		else
+			activeMainFrame.Position = activeSafeCenterPos
+			activeMainFrame.Size = UDim2.fromOffset(560, 340)
+			if activeMainScale then activeMainScale.Scale = baseS end
+			PlayTween(activeMainFrame, AnimPresets.LowEnd, { BackgroundTransparency = 0 })
+		end
 	else
 		local closeTw = nil
-		if activeMainScale then
-			closeTw = PlayTween(activeMainScale, AnimPresets.SmoothClose, { Scale = baseS * 0.85 })
+		if perfMode == "high" then
+			closeTw = PlayTween(activeMainFrame, AnimPresets.SmoothClose, {
+				Position = floatPos,
+				Size = UDim2.fromOffset(48, 48),
+				BackgroundTransparency = 1,
+			})
+			if activeMainScale then
+				PlayTween(activeMainScale, AnimPresets.SmoothClose, { Scale = baseS * 0.65 })
+			end
+		else
+			closeTw = PlayTween(activeMainFrame, AnimPresets.LowEnd, { BackgroundTransparency = 1 })
 		end
-		local bgTw = PlayTween(activeMainFrame, AnimPresets.SmoothClose, { BackgroundTransparency = 1 })
-		local waitTw = closeTw or bgTw
-		if waitTw then
-			waitTw.Completed:Connect(function(stState)
+		if closeTw then
+			closeTw.Completed:Connect(function(stState)
 				if stState == Enum.PlaybackState.Completed and menuVisToken == myTok and not isVisible and activeMainFrame then
 					activeMainFrame.Visible = false
+					activeMainFrame.Size = UDim2.fromOffset(560, 340)
+					activeMainFrame.Position = activeSafeCenterPos
 				end
 			end)
 		else
@@ -762,13 +908,14 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 	local overlay = Create("Frame", {
 		Name = "OnboardingOverlay",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(5, 7, 8),
+		BackgroundColor3 = Color3.fromRGB(10, 10, 12),
 		BackgroundTransparency = 0.25,
 		ZIndex = 90,
 		Parent = screenGui,
 	})
 
 	local function MakeChoiceCard(parent, titleText, subText, pos, onClick)
+		local st = Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1.2 })
 		local btn = Create("TextButton", {
 			Size = UDim2.new(0.47, 0, 0, 68),
 			Position = pos,
@@ -779,9 +926,8 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 			Parent = parent,
 		}, {
 			Create("UICorner", { CornerRadius = UDim.new(0, 12) }),
-			Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1.2 }),
+			st,
 		})
-		local st = btn:FindFirstChildOfClass("UIStroke")
 		Create("TextLabel", {
 			Size = UDim2.new(1, -16, 0, 22),
 			Position = UDim2.fromOffset(8, 13),
@@ -789,7 +935,7 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 			Text = titleText,
 			Font = Enum.Font.GothamBold,
 			TextSize = 13,
-			TextColor3 = Theme.TextPrimary,
+			TextColor3 = Theme.SilverBright,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			ZIndex = 94,
 			Parent = btn,
@@ -806,32 +952,44 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 			ZIndex = 94,
 			Parent = btn,
 		})
+		AttachTapBounce(btn, st, function() return Theme.BorderMain end)
 		btn.MouseEnter:Connect(function()
-			if st then Tween(st, 0.14, { Color = Theme.AccentNeon }) end
+			Tween(st, 0.14, { Color = Theme.Accent })
 			Tween(btn, 0.14, { BackgroundColor3 = Theme.AccentDeep })
 		end)
 		btn.MouseLeave:Connect(function()
-			if st then Tween(st, 0.14, { Color = Theme.BorderMain }) end
+			Tween(st, 0.14, { Color = Theme.BorderMain })
 			Tween(btn, 0.14, { BackgroundColor3 = Theme.BgCard })
 		end)
 		btn.MouseButton1Click:Connect(onClick)
 		return btn
 	end
 
-	-- STEP 1: Language Selection
-	local langBox = Create("Frame", {
-		Size = UDim2.fromOffset(360, 152),
+	-- UNIFIED SINGLE ONBOARDING CARD (Step 1: Language -> Slide + Fade -> Step 2: Performance)
+	local onboardCard = Create("Frame", {
+		Name = "UnifiedOnboardingCard",
+		Size = UDim2.fromOffset(368, 162),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.5, 18),
+		Position = UDim2.new(0.5, 0, 0.5, 20),
 		BackgroundColor3 = Theme.BgDeep,
 		BackgroundTransparency = 0.04,
+		ClipsDescendants = true,
 		ZIndex = 91,
 		Parent = overlay,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(0, 14) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.3, Transparency = 0.25 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.3, Transparency = 0.2 }),
 	})
+	PlayTween(onboardCard, AnimPresets.BounceOpen, { Position = UDim2.new(0.5, 0, 0.5, 0) })
 
+	-- Panel 1: Language Selection
+	local langPanel = Create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromScale(0, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 92,
+		Parent = onboardCard,
+	})
 	Create("TextLabel", {
 		Size = UDim2.new(1, -24, 0, 26),
 		Position = UDim2.fromOffset(12, 16),
@@ -839,11 +997,10 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Text = "SELECT LANGUAGE / CHỌN NGÔN NGỮ",
 		Font = Enum.Font.GothamBold,
 		TextSize = 13,
-		TextColor3 = Theme.AccentNeon,
-		ZIndex = 92,
-		Parent = langBox,
+		TextColor3 = Theme.Accent,
+		ZIndex = 93,
+		Parent = langPanel,
 	})
-
 	Create("TextLabel", {
 		Size = UDim2.new(1, -24, 0, 16),
 		Position = UDim2.fromOffset(12, 40),
@@ -852,17 +1009,15 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Font = Enum.Font.GothamMedium,
 		TextSize = 10,
 		TextColor3 = Theme.TextMuted,
-		ZIndex = 92,
-		Parent = langBox,
+		ZIndex = 93,
+		Parent = langPanel,
 	})
 
-	Tween(langBox, 0.3, { Position = UDim2.new(0.5, 0, 0.5, 0) })
-
 	local chosenLang = nil
-	MakeChoiceCard(langBox, "Tiếng Việt", "Việt hoá Gen Z chuẩn", UDim2.new(0.03, 0, 0, 68), function()
+	MakeChoiceCard(langPanel, "Tiếng Việt", "Việt hoá Gen Z chuẩn", UDim2.new(0.03, 0, 0, 72), function()
 		chosenLang = "vi"
 	end)
-	MakeChoiceCard(langBox, "English", "International English", UDim2.new(0.50, 0, 0, 68), function()
+	MakeChoiceCard(langPanel, "English", "International English", UDim2.new(0.50, 0, 0, 72), function()
 		chosenLang = "en"
 	end)
 
@@ -871,24 +1026,15 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 	end
 	if not overlay.Parent then return end
 	Library:SetLanguage(chosenLang)
-	Tween(langBox, 0.22, { Position = UDim2.new(0.5, 0, 0.44, 0), BackgroundTransparency = 1 })
-	task.wait(0.22)
-	langBox:Destroy()
 
-	-- STEP 2: Performance Mode
-	local perfBox = Create("Frame", {
-		Size = UDim2.fromOffset(370, 156),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0.54, 0),
-		BackgroundColor3 = Theme.BgDeep,
-		BackgroundTransparency = 0.04,
-		ZIndex = 91,
-		Parent = overlay,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(0, 14) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.3, Transparency = 0.25 }),
+	-- Panel 2: Performance Mode (Slides in smoothly from right inside the SAME Onboarding Card)
+	local perfPanel = Create("Frame", {
+		Size = UDim2.fromScale(1, 1),
+		Position = UDim2.fromScale(1, 0),
+		BackgroundTransparency = 1,
+		ZIndex = 92,
+		Parent = onboardCard,
 	})
-
 	Create("TextLabel", {
 		Size = UDim2.new(1, -24, 0, 26),
 		Position = UDim2.fromOffset(12, 16),
@@ -896,11 +1042,10 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Text = "CHỌN CẤU HÌNH / PERFORMANCE",
 		Font = Enum.Font.GothamBold,
 		TextSize = 13,
-		TextColor3 = Theme.AccentNeon,
-		ZIndex = 92,
-		Parent = perfBox,
+		TextColor3 = Theme.Accent,
+		ZIndex = 93,
+		Parent = perfPanel,
 	})
-
 	Create("TextLabel", {
 		Size = UDim2.new(1, -24, 0, 16),
 		Position = UDim2.fromOffset(12, 40),
@@ -909,30 +1054,44 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Font = Enum.Font.GothamMedium,
 		TextSize = 10,
 		TextColor3 = Theme.TextMuted,
-		ZIndex = 92,
-		Parent = perfBox,
+		ZIndex = 93,
+		Parent = perfPanel,
 	})
 
-	Tween(perfBox, 0.28, { Position = UDim2.new(0.5, 0, 0.5, 0) })
-
 	local chosenPerf = nil
-	MakeChoiceCard(perfBox, "MÁY YẾU / LOW-END", "Tắt hiệu ứng • Chống crash", UDim2.new(0.03, 0, 0, 70), function()
+	MakeChoiceCard(perfPanel, "MÁY YẾU / LOW-END", "Tắt Blur & Glow • Siêu mượt", UDim2.new(0.03, 0, 0, 72), function()
 		chosenPerf = "low"
 	end)
-	MakeChoiceCard(perfBox, "MÁY MẠNH / HIGH-END", "Full Neon • Glass • Mượt", UDim2.new(0.50, 0, 0, 70), function()
+	MakeChoiceCard(perfPanel, "MÁY MẠNH / HIGH-END", "Full Blur • Neon • Morph", UDim2.new(0.50, 0, 0, 72), function()
 		chosenPerf = "high"
 	end)
+
+	PlayTween(langPanel, AnimPresets.SlidePage, { Position = UDim2.fromScale(-1, 0) })
+	PlayTween(perfPanel, AnimPresets.SlidePage, { Position = UDim2.fromScale(0, 0) })
 
 	while not chosenPerf and overlay.Parent do
 		task.wait(0.05)
 	end
 	if not overlay.Parent then return end
 	perfMode = chosenPerf
-	perfBox:Destroy()
+	onboardCard:Destroy()
 
-	-- STEP 3: Splash Screen (3-Angle Supercar Showcase + Rotating Eclipse + 1.5s Loading Bar)
+	-- STEP 3: SPLASH INTRO (Vignette + Lighting BlurEffect [High-End] + ASSETS.Hypercar + Morph)
+	local introBlur = nil
+	if perfMode == "high" then
+		pcall(function()
+			local oldBlur = Lighting:FindFirstChild("DualfateIntroBlur")
+			if oldBlur then oldBlur:Destroy() end
+			introBlur = Instance.new("BlurEffect")
+			introBlur.Name = "DualfateIntroBlur"
+			introBlur.Size = 0
+			introBlur.Parent = Lighting
+			TweenService:Create(introBlur, TweenInfo.new(0.35, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = 14 }):Play()
+		end)
+	end
+
 	local splash = Create("Frame", {
-		Size = UDim2.fromOffset(320, 224),
+		Size = UDim2.fromOffset(360, 236),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 0),
 		BackgroundTransparency = 1,
@@ -940,37 +1099,54 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Parent = overlay,
 	})
 
-	-- Animated 3-Angle Supercar Showcase + Rotating Emerald Eclipse Ring + Laser Streak
-	BuildCarShowcase(splash, UDim2.fromOffset(180, 100), UDim2.new(0.5, 0, 0, 60), 93)
+	local splashCar = Create("ImageLabel", {
+		Name = "SplashHypercar",
+		Size = UDim2.fromOffset(250, 112),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0, 62),
+		BackgroundTransparency = 1,
+		Image = "",
+		ImageTransparency = 1,
+		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = 96,
+		Parent = splash,
+	})
+	task.spawn(function()
+		local cAsset = ResolveNamedAsset("Hypercar")
+		if cAsset ~= "" and splashCar and splashCar.Parent then
+			splashCar.Image = cAsset
+			PlayTween(splashCar, AnimPresets.BounceOpen, { ImageTransparency = 0 })
+		end
+	end)
 
-	Create("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 24),
-		Position = UDim2.fromOffset(0, 126),
+	local splashTitle = Create("TextLabel", {
+		Size = UDim2.new(1, 0, 0, 26),
+		Position = UDim2.fromOffset(0, 130),
 		BackgroundTransparency = 1,
 		Text = "DUALFATE",
 		Font = Enum.Font.GothamBold,
-		TextSize = 21,
-		TextColor3 = Theme.SilverBright, -- #F8FAFC
-		ZIndex = 95,
+		TextSize = 22,
+		TextColor3 = Theme.SilverBright,
+		ZIndex = 96,
 		Parent = splash,
 	})
 
-	Create("TextLabel", {
+	local splashSub = Create("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 16),
-		Position = UDim2.fromOffset(0, 150),
+		Position = UDim2.fromOffset(0, 155),
 		BackgroundTransparency = 1,
 		Text = "HUB - Z SERIES",
 		Font = Enum.Font.GothamBold,
 		TextSize = 11,
-		TextColor3 = Theme.Accent, -- #FF2A4B
-		ZIndex = 95,
+		TextColor3 = Theme.Accent,
+		ZIndex = 96,
 		Parent = splash,
 	})
 
 	local loadTrack = Create("Frame", {
 		Size = UDim2.new(0.76, 0, 0, 3),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 182),
+		Position = UDim2.new(0.5, 0, 0, 186),
 		BackgroundColor3 = Theme.BgCard,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -998,12 +1174,28 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 	barTw:Play()
 	barTw.Completed:Wait()
 
+	-- Morph Hypercar smoothly toward Home Banner right-hand position while fading BlurEffect & Vignette
 	if perfMode == "high" then
-		TweenService:Create(splash, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Position = UDim2.new(0.5, 0, 0.42, 0) }):Play()
-		TweenService:Create(overlay, TweenInfo.new(0.32, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
-		task.wait(0.32)
+		TweenService:Create(splashCar, TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+			Size = UDim2.fromOffset(180, 82),
+			Position = UDim2.new(0.76, 0, 0, 48),
+			ImageTransparency = 0.85,
+		}):Play()
+		TweenService:Create(splashTitle, TweenInfo.new(0.28, Enum.EasingStyle.Quint), { TextTransparency = 1 }):Play()
+		TweenService:Create(splashSub, TweenInfo.new(0.28, Enum.EasingStyle.Quint), { TextTransparency = 1 }):Play()
+		TweenService:Create(loadTrack, TweenInfo.new(0.25, Enum.EasingStyle.Quint), { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(overlay, TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { BackgroundTransparency = 1 }):Play()
+		if introBlur then
+			pcall(function()
+				TweenService:Create(introBlur, TweenInfo.new(0.38, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = 0 }):Play()
+			end)
+		end
+		task.wait(0.38)
 	end
 
+	if introBlur then
+		pcall(function() introBlur:Destroy() end)
+	end
 	overlay:Destroy()
 	onboardingDone = true
 	if onComplete then onComplete(perfMode) end
@@ -1151,6 +1343,35 @@ function Library:CreateWindow(config)
 		}),
 	})
 
+	-- Ultra-thin 2px persistent bottom Progress Bar (visible even when Dynamic Island is collapsed!)
+	local islandBottomTrack = Create("Frame", {
+		Name = "IslandBottomProgress",
+		Size = UDim2.new(1, -24, 0, 2),
+		Position = UDim2.new(0, 12, 1, -2),
+		BackgroundColor3 = Theme.BgElement,
+		BackgroundTransparency = 0.4,
+		BorderSizePixel = 0,
+		ClipsDescendants = true,
+		ZIndex = 78,
+		Parent = islandBtn,
+	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+	local islandBottomFill = Create("Frame", {
+		Size = UDim2.fromScale(0, 1),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BorderSizePixel = 0,
+		ZIndex = 79,
+		Parent = islandBottomTrack,
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Theme.Accent),
+				ColorSequenceKeypoint.new(1, Theme.Silver),
+			}),
+		}),
+	})
+
 	local function SetIslandExpanded(exp, autoCollapseSec, customWidth)
 		islandExpanded = exp == true
 		islandCollapseToken += 1
@@ -1192,16 +1413,17 @@ function Library:CreateWindow(config)
 
 	local function RefreshIslandIdle()
 		if islandState.alertActive then return end
+		local ratio = 0
 		if islandState.miniHudActive and islandState.taskTitle then
 			islandTitle.Text = islandState.taskTitle
 			islandPct.Text = islandState.taskBadge or "ACTIVE"
 			islandStep.Text = islandState.taskStep or ((currentLang == "vi") and "Đang chạy Auto Secret..." or "Running Auto Secret...")
-			Tween(islandFill, 0.25, { Size = UDim2.fromScale(islandState.taskRatio or 0, 1) })
+			ratio = islandState.taskRatio or 0
 		elseif islandState.customTitle then
 			islandTitle.Text = T(islandState.customTitle)
 			islandPct.Text = islandState.customBadge or "LIVE"
 			islandStep.Text = T(islandState.customStep or "Active")
-			Tween(islandFill, 0.25, { Size = UDim2.fromScale(islandState.customRatio or 1, 1) })
+			ratio = islandState.customRatio or 1
 		elseif #islandState.activeFeatures > 0 then
 			local count = #islandState.activeFeatures
 			local latest = T(islandState.activeFeatures[count])
@@ -1213,13 +1435,15 @@ function Library:CreateWindow(config)
 			end
 			local prefix = (currentLang == "vi") and "Đang bật: " or "Active: "
 			islandStep.Text = prefix .. table.concat(preview, " • ")
-			Tween(islandFill, 0.25, { Size = UDim2.fromScale(1, 1) })
+			ratio = 1
 		else
 			islandTitle.Text = "Dualfate Hub"
 			islandPct.Text = "READY"
 			islandStep.Text = (currentLang == "vi") and "Sẵn sàng • Mở Menu để bật chức năng" or "Ready • Open Menu to enable features"
-			Tween(islandFill, 0.25, { Size = UDim2.fromScale(0, 1) })
+			ratio = 0
 		end
+		Tween(islandFill, 0.25, { Size = UDim2.fromScale(ratio, 1) })
+		Tween(islandBottomFill, 0.28, { Size = UDim2.fromScale(ratio, 1) })
 	end
 
 	local function PushIslandAlert(title, desc, duration, badgeOverride)
@@ -1359,10 +1583,11 @@ function Library:CreateWindow(config)
 		local availH = math.max(210, vp.Y - topSafe - 16)
 		local s = math.clamp(math.min(1, availW / BASE_W, availH / BASE_H), 0.62, 1)
 		activeBaseSafeScale = s
+		activeSafeCenterPos = UDim2.new(0.5, 0, 0, math.floor(topSafe + availH * 0.5))
 		if isVisible then
 			uiScale.Scale = s
+			mainFrame.Position = activeSafeCenterPos
 		end
-		mainFrame.Position = UDim2.new(0.5, 0, 0, math.floor(topSafe + availH * 0.5))
 	end
 	UpdateSafeLayout()
 	if workspace.CurrentCamera then
@@ -1370,7 +1595,7 @@ function Library:CreateWindow(config)
 	end
 
 	-- ========================================================================
-	-- TOP BAR (44px: Logo | 3 App Tabs | Minimize)
+	-- TOP BAR (44px: LogoDF | 3 App Tabs | Enlarged Minimize Hitbox)
 	-- ========================================================================
 	local topBar = Create("Frame", {
 		Name = "TopBar",
@@ -1388,8 +1613,16 @@ function Library:CreateWindow(config)
 	})
 	MakeDraggable(topBar, mainFrame)
 
-	local topLogo = BuildLogoBadge(topBar, 26, logoAsset, false)
-	topLogo.Position = UDim2.new(0, 12, 0.5, -13)
+	-- Top-left small LogoDF next to DUALFATE title
+	local topLogoImg = Create("ImageLabel", {
+		Name = "HeaderLogoDF",
+		Size = UDim2.fromOffset(28, 28),
+		Position = UDim2.new(0, 10, 0.5, -14),
+		BackgroundTransparency = 1,
+		Image = "",
+		ScaleType = Enum.ScaleType.Fit,
+		Parent = topBar,
+	})
 
 	Create("TextLabel", {
 		Size = UDim2.fromOffset(92, 22),
@@ -1398,7 +1631,7 @@ function Library:CreateWindow(config)
 		Text = "DUALFATE",
 		Font = Enum.Font.GothamBold,
 		TextSize = 13,
-		TextColor3 = Theme.TextPrimary,
+		TextColor3 = Theme.SilverBright,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = topBar,
 	})
@@ -1419,10 +1652,11 @@ function Library:CreateWindow(config)
 		}),
 	})
 
+	-- Enlarged Minimize Hitbox (36x34) for effortless Mobile tapping
 	local minBtn = Create("TextButton", {
 		Name = "MinimizeBtn",
-		Size = UDim2.fromOffset(28, 28),
-		Position = UDim2.new(1, -38, 0.5, -14),
+		Size = UDim2.fromOffset(36, 34),
+		Position = UDim2.new(1, -42, 0.5, -17),
 		BackgroundColor3 = Theme.BgCard,
 		Text = "",
 		AutoButtonColor = false,
@@ -1431,60 +1665,42 @@ function Library:CreateWindow(config)
 		Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
 		Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
 		Create("ImageLabel", {
-			Size = UDim2.fromOffset(14, 14),
+			Size = UDim2.fromOffset(16, 16),
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
 			BackgroundTransparency = 1,
 			Image = Icons.Minimize,
-			ImageColor3 = Theme.TextSecondary,
+			ImageColor3 = Theme.Silver,
 		}),
 	})
+	AttachTapBounce(minBtn, minBtn:FindFirstChildOfClass("UIStroke"))
 	minBtn.MouseButton1Click:Connect(function()
 		SetMenuVisible(false)
 	end)
 
-	-- Circular 42x42 Floating Toggle Button (Metallic Silver + Neon Red #FF2A4B Glow)
-	local floatBtn = Create("Frame", {
+	-- Floating Toggle ImageButton (ASSETS.LogoDF + Draggable + Edge Snapping)
+	local floatBtn = Create("ImageButton", {
 		Name = "FloatingToggle",
-		Size = UDim2.fromOffset(42, 42),
-		Position = UDim2.new(0, 14, 0.5, -21),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		BorderSizePixel = 0,
+		Size = UDim2.fromOffset(48, 48),
+		Position = UDim2.new(0, 12, 0.36, 0),
+		BackgroundTransparency = 1,
+		Image = "",
+		ScaleType = Enum.ScaleType.Fit,
+		AutoButtonColor = false,
 		ZIndex = 60,
 		Parent = screenGui,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.8, Transparency = 0.1 }),
-		Create("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 38, 48)),
-				ColorSequenceKeypoint.new(1, Theme.BgDeep),
-			}),
-			Rotation = 135,
-		}),
 	})
-	if logoAsset ~= "" then
-		Create("ImageLabel", {
-			Size = UDim2.new(1, -8, 1, -8),
-			Position = UDim2.fromOffset(4, 4),
-			BackgroundTransparency = 1,
-			Image = logoAsset,
-			ScaleType = Enum.ScaleType.Fit,
-			ZIndex = 61,
-			Parent = floatBtn,
-		}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-	else
-		Create("TextLabel", {
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			Text = "DF",
-			Font = Enum.Font.GothamBold,
-			TextSize = 15,
-			TextColor3 = Theme.SilverBright,
-			ZIndex = 61,
-			Parent = floatBtn,
-		})
-	end
+	activeFloatBtn = floatBtn
+
+	task.spawn(function()
+		local dfImg = ResolveNamedAsset("LogoDF")
+		if dfImg == "" then dfImg = logoAsset end
+		if dfImg ~= "" then
+			if floatBtn and floatBtn.Parent then floatBtn.Image = dfImg end
+			if topLogoImg and topLogoImg.Parent then topLogoImg.Image = dfImg end
+		end
+	end)
+
 	local floatScale = Create("UIScale", { Name = "FloatBounceScale", Scale = 1, Parent = floatBtn })
 	local floatBounceToken = 0
 	TrackConn(floatBtn.InputBegan:Connect(function(input)
@@ -1498,7 +1714,7 @@ function Library:CreateWindow(config)
 			floatBounceToken += 1
 			local myTok = floatBounceToken
 			if perfMode == "high" then
-				PlayTween(floatScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.05 })
+				PlayTween(floatScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.06 })
 				task.delay(0.095, function()
 					if floatBounceToken == myTok and floatScale and floatScale.Parent then
 						PlayTween(floatScale, AnimPresets.MicroTap, { Scale = 1 })
@@ -1509,9 +1725,23 @@ function Library:CreateWindow(config)
 			end
 		end
 	end))
+
+	-- Edge Snapping: snaps FloatingToggle cleanly to nearest left/right edge so it never covers Mobile HUD
+	local function SnapFloatToEdge()
+		local cam = workspace.CurrentCamera
+		if not cam or not floatBtn or not floatBtn.Parent then return end
+		local vp = cam.ViewportSize
+		local absPos = floatBtn.AbsolutePosition
+		local sz = floatBtn.AbsoluteSize
+		local centerX = absPos.X + sz.X * 0.5
+		local targetX = (centerX < vp.X * 0.5) and 10 or math.max(10, vp.X - sz.X - 10)
+		local targetY = math.clamp(absPos.Y, 54, math.max(60, vp.Y - sz.Y - 115))
+		PlayTween(floatBtn, AnimPresets.BounceOpen, { Position = UDim2.fromOffset(math.floor(targetX), math.floor(targetY)) })
+	end
+
 	MakeDraggable(floatBtn, floatBtn, function()
 		Library.ToggleUI()
-	end)
+	end, SnapFloatToEdge)
 
 	TrackConn(UserInputService.InputBegan:Connect(function(input, gp)
 		if not gp and input.KeyCode == Enum.KeyCode.RightControl then
@@ -1658,40 +1888,104 @@ function Library:CreateWindow(config)
 	SwitchTopNav("HOME")
 
 	-- ========================================================================
-	-- PAGE 1: HOME DASHBOARD (Cyber Blade & Twin Eclipse Banner + Quick Access)
+	-- PAGE 1: HOME DASHBOARD (CockpitBG + Hypercar Hero Card + Live Telemetry)
 	-- ========================================================================
 	local banner = Create("Frame", {
 		Name = "DashboardBanner",
-		Size = UDim2.new(1, 0, 0, 114),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		Size = UDim2.new(1, 0, 0, 118),
+		BackgroundColor3 = Theme.BgDeep,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = homePage,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(0, 12) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.1, Transparency = 0.45 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.2, Transparency = 0.35 }),
+	})
+
+	-- CockpitBG full hero background (ScaleType = Crop, ImageTransparency = 0.2)
+	local cockpitBgImg = Create("ImageLabel", {
+		Name = "CockpitBG",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = "",
+		ImageTransparency = 0.2,
+		ScaleType = Enum.ScaleType.Crop,
+		ZIndex = 1,
+		Parent = banner,
+	}, { Create("UICorner", { CornerRadius = UDim.new(0, 12) }) })
+
+	-- Left-side darkening gradient overlay so player avatar & white text stay razor sharp
+	Create("Frame", {
+		Name = "LeftReadabilityGrad",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundColor3 = Color3.fromRGB(10, 11, 13),
+		BorderSizePixel = 0,
+		ZIndex = 2,
+		Parent = banner,
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(0, 12) }),
 		Create("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(36, 12, 20)),
-				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(19, 21, 26)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 11, 13)),
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.08),
+				NumberSequenceKeypoint.new(0.45, 0.22),
+				NumberSequenceKeypoint.new(0.75, 0.68),
+				NumberSequenceKeypoint.new(1, 0.92),
 			}),
-			Rotation = 25,
 		}),
 	})
 
-	-- Animated 3-Angle Supercar Showcase (Frame Cycling + Idling + Laser Streak + Rotating Eclipse)
-	BuildCarShowcase(banner, UDim2.fromOffset(164, 92), UDim2.new(1, -88, 0.5, 0), 2)
+	-- Hypercar positioned on right half facing inward toward player info
+	local heroCar = Create("ImageLabel", {
+		Name = "HeroHypercar",
+		Size = UDim2.new(0.56, 0, 0.92, 0),
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1.02, 0, 0.55, 0),
+		BackgroundTransparency = 1,
+		Image = "",
+		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = 3,
+		Parent = banner,
+	}, {
+		-- Subtle bottom fade so lower tires blend seamlessly into carbon cockpit floor
+		Create("UIGradient", {
+			Rotation = 90,
+			Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0),
+				NumberSequenceKeypoint.new(0.78, 0),
+				NumberSequenceKeypoint.new(1, 0.38),
+			}),
+		}),
+	})
+
+	task.spawn(function()
+		local bgAsset = ResolveNamedAsset("CockpitBG")
+		if bgAsset ~= "" and cockpitBgImg and cockpitBgImg.Parent then
+			cockpitBgImg.Image = bgAsset
+		end
+		local carAsset = ResolveNamedAsset("Hypercar")
+		if carAsset ~= "" and heroCar and heroCar.Parent then
+			heroCar.Image = carAsset
+		end
+	end)
+
+	-- Subtle High-End idling float on Hero Hypercar (disabled in Low-End)
+	TrackConn(RunService.RenderStepped:Connect(function()
+		if perfMode == "high" and heroCar and heroCar.Parent and isVisible then
+			local t = os.clock()
+			heroCar.Position = UDim2.new(1.02, 0, 0.55, math.sin(t * 2.4) * 2.2)
+		end
+	end))
 
 	local dashAvatar = Create("ImageLabel", {
-		Size = UDim2.fromOffset(58, 58),
-		Position = UDim2.new(0, 16, 0.5, -29),
+		Size = UDim2.fromOffset(56, 56),
+		Position = UDim2.new(0, 14, 0.5, -28),
 		BackgroundColor3 = Theme.BgDeep,
 		BorderSizePixel = 0,
+		ZIndex = 4,
 		Parent = banner,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.6, Transparency = 0.2 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.6, Transparency = 0.15 }),
 	})
 	task.spawn(function()
 		pcall(function()
@@ -1701,30 +1995,35 @@ function Library:CreateWindow(config)
 	end)
 
 	Create("TextLabel", {
-		Size = UDim2.new(1, -180, 0, 22),
-		Position = UDim2.fromOffset(88, 20),
+		Size = UDim2.new(0.52, -20, 0, 22),
+		Position = UDim2.fromOffset(82, 16),
 		BackgroundTransparency = 1,
 		Text = LocalPlayer.DisplayName,
 		Font = Enum.Font.GothamBold,
-		TextSize = 16,
+		TextSize = 15,
 		TextColor3 = Theme.SilverBright,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 4,
 		Parent = banner,
 	})
 
-	local seaName = (game.PlaceId == 2753915549 or game.PlaceId == 85211729168715) and "First Sea Ready"
-		or (game.PlaceId == 4442272183 or game.PlaceId == 79091703265657) and "Game: Blox Fruits (Sea 2)"
+	local isSea1 = (game.PlaceId == 2753915549 or game.PlaceId == 85211729168715)
+	local isSea2 = (game.PlaceId == 4442272183 or game.PlaceId == 79091703265657)
+	local seaShort = isSea1 and "Sea 1" or (isSea2 and "Sea 2" or "Sea 3")
+	local seaName = isSea1 and "First Sea Ready"
+		or isSea2 and "Game: Blox Fruits (Sea 2)"
 		or "Game: Blox Fruits (Sea 3)"
 
 	local seaBadge = Create("TextLabel", {
-		Size = UDim2.fromOffset(170, 20),
-		Position = UDim2.fromOffset(88, 46),
+		Size = UDim2.fromOffset(156, 20),
+		Position = UDim2.fromOffset(82, 41),
 		BackgroundColor3 = Theme.AccentDeep,
 		Text = T(seaName),
 		Font = Enum.Font.GothamBold,
 		TextSize = 10,
-		TextColor3 = Theme.AccentNeon,
+		TextColor3 = Theme.Accent,
+		ZIndex = 4,
 		Parent = banner,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
@@ -1732,17 +2031,53 @@ function Library:CreateWindow(config)
 	})
 	BindText(seaBadge, seaName)
 
+	-- Live Telemetry (FPS • Ping • Sea)
+	local telemetryLbl = Create("TextLabel", {
+		Name = "LiveTelemetry",
+		Size = UDim2.new(0.55, -20, 0, 16),
+		Position = UDim2.fromOffset(82, 66),
+		BackgroundTransparency = 1,
+		Text = string.format("FPS: --  •  Ping: --ms  •  %s", seaShort),
+		Font = Enum.Font.GothamMedium,
+		TextSize = 10,
+		TextColor3 = Theme.Silver,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 4,
+		Parent = banner,
+	})
+
 	local perfBadge = Create("TextLabel", {
-		Size = UDim2.fromOffset(180, 16),
-		Position = UDim2.fromOffset(88, 74),
+		Size = UDim2.fromOffset(180, 14),
+		Position = UDim2.fromOffset(82, 85),
 		BackgroundTransparency = 1,
 		Text = "DUALFATE • HUB - Z SERIES",
 		Font = Enum.Font.GothamBold,
-		TextSize = 10,
+		TextSize = 9,
 		TextColor3 = Theme.Accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
+		ZIndex = 4,
 		Parent = banner,
 	})
+
+	-- Live FPS & Ping Telemetry updater (1s cadence)
+	local fpsFrames, fpsLast = 0, os.clock()
+	TrackConn(RunService.RenderStepped:Connect(function()
+		fpsFrames += 1
+		local now = os.clock()
+		if now - fpsLast >= 1 then
+			local fps = math.floor(fpsFrames / (now - fpsLast) + 0.5)
+			fpsFrames = 0
+			fpsLast = now
+			local ping = 0
+			pcall(function()
+				ping = math.floor(Stats.Network.ServerStatsItem["Data Ping"]:GetValue() + 0.5)
+			end)
+			if telemetryLbl and telemetryLbl.Parent then
+				telemetryLbl.Text = string.format("FPS: %d  •  Ping: %dms  •  %s", fps, ping, seaShort)
+			end
+		end
+	end))
 
 	local quickTitle = Create("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 22),
@@ -1946,7 +2281,7 @@ function Library:CreateWindow(config)
 		detailView.Visible = false
 		gridView.Visible = true
 		if perfMode == "high" then
-			gridView.Position = UDim2.new(0, 0, 0, 12)
+			gridView.Position = UDim2.new(-0.14, 0, 0, 0)
 			PlayTween(gridView, AnimPresets.SlidePage, { Position = UDim2.fromScale(0, 0) })
 			CascadeChildren(gridScroll)
 		else
@@ -1957,7 +2292,7 @@ function Library:CreateWindow(config)
 	AttachTapBounce(backBtn, backBtn:FindFirstChildOfClass("UIStroke"))
 	backBtn.MouseButton1Click:Connect(CloseCategoryDetail)
 
-	local function OpenCategoryDetail(catObj)
+	local function OpenCategoryDetail(catObj, targetSec)
 		CloseActiveDropdown()
 		if catObj._isInfoTab then
 			SwitchTopNav("INFO")
@@ -1978,48 +2313,204 @@ function Library:CreateWindow(config)
 		gridView.Visible = false
 		detailView.Visible = true
 		if perfMode == "high" then
-			detailView.Position = UDim2.new(0, 0, 0, 12)
+			detailView.Position = UDim2.new(0.14, 0, 0, 0)
 			PlayTween(detailView, AnimPresets.SlidePage, { Position = UDim2.fromScale(0, 0) })
 		else
 			detailView.Position = UDim2.fromScale(0, 0)
 		end
 
-		if catObj._activeSection then
-			catObj:_selectSection(catObj._activeSection)
-		elseif catObj._sections[1] then
-			catObj:_selectSection(catObj._sections[1])
+		local pickSec = targetSec or catObj._activeSection or catObj._sections[1]
+		if pickSec then
+			catObj:_selectSection(pickSec)
 		end
 	end
 
-	-- Global Search across Categories & Controls
+	-- Deep Smart Search Results Panel (shows direct interactive Toggles & jump links)
+	local searchResultsScroll = Create("ScrollingFrame", {
+		Name = "DeepSearchResults",
+		Size = UDim2.new(1, -28, 1, -56),
+		Position = UDim2.fromOffset(14, 50),
+		BackgroundTransparency = 1,
+		BorderSizePixel = 0,
+		ScrollBarThickness = 3,
+		ScrollBarImageColor3 = Theme.Accent,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ClipsDescendants = true,
+		Visible = false,
+		Parent = gridView,
+	}, {
+		Create("UIListLayout", {
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, 6),
+		}),
+		Create("UIPadding", { PaddingBottom = UDim.new(0, 12) }),
+	})
+
+	-- Global Deep Smart Search across Categories, Sub-Tabs & Direct Interactive Controls
 	searchInput:GetPropertyChangedSignal("Text"):Connect(function()
-		local q = string.lower(searchInput.Text or "")
+		local q = string.lower((searchInput.Text or ""):gsub("^%s+", ""):gsub("%s+$", ""))
+		if q == "" then
+			searchResultsScroll.Visible = false
+			gridScroll.Visible = true
+			for _, cat in ipairs(categories) do
+				if cat._gridCard then cat._gridCard.Visible = true end
+			end
+			return
+		end
+
+		gridScroll.Visible = false
+		searchResultsScroll.Visible = true
+		for _, ch in ipairs(searchResultsScroll:GetChildren()) do
+			if ch:IsA("GuiObject") then ch:Destroy() end
+		end
+
+		local resultCount = 0
 		for _, cat in ipairs(categories) do
-			if cat._gridCard then
-				if q == "" then
-					cat._gridCard.Visible = true
-				else
-					local matched = string.find(string.lower(cat._name), q, 1, true)
-						or string.find(string.lower(T(cat._name)), q, 1, true)
-					if not matched then
-						for _, sec in ipairs(cat._sections) do
-							if string.find(string.lower(sec._title), q, 1, true) or string.find(string.lower(T(sec._title)), q, 1, true) then
-								matched = true
-								break
+			if not cat._isInfoTab then
+				for _, sec in ipairs(cat._sections) do
+					for _, item in ipairs(sec._items) do
+						if resultCount >= 24 then break end
+						local st = item.SearchText or ""
+						local trSt = T(st)
+						if st ~= "" and (
+							string.find(string.lower(st), q, 1, true)
+							or string.find(string.lower(trSt), q, 1, true)
+							or string.find(string.lower(cat._name), q, 1, true)
+							or string.find(string.lower(T(cat._name)), q, 1, true)
+						) then
+							resultCount += 1
+							local meta = item.Meta
+							if meta and meta.Kind == "Toggle" and meta.ToggleObj then
+								local tObj = meta.ToggleObj
+								local rStroke = Create("UIStroke", { Color = tObj.Value and Theme.Accent or Theme.BorderMain, Thickness = 1 })
+								local rBtn = Create("TextButton", {
+									Size = UDim2.new(1, 0, 0, 38),
+									BackgroundColor3 = Theme.BgCard,
+									Text = "",
+									AutoButtonColor = false,
+									LayoutOrder = resultCount,
+									Parent = searchResultsScroll,
+								}, {
+									Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+									rStroke,
+								})
+								Create("TextLabel", {
+									Size = UDim2.new(1, -66, 0, 16),
+									Position = UDim2.fromOffset(10, 4),
+									BackgroundTransparency = 1,
+									Text = trSt,
+									Font = Enum.Font.GothamBold,
+									TextSize = 11,
+									TextColor3 = Theme.SilverBright,
+									TextXAlignment = Enum.TextXAlignment.Left,
+									TextTruncate = Enum.TextTruncate.AtEnd,
+									Parent = rBtn,
+								})
+								Create("TextLabel", {
+									Size = UDim2.new(1, -66, 0, 13),
+									Position = UDim2.fromOffset(10, 20),
+									BackgroundTransparency = 1,
+									Text = T(cat._name) .. " › " .. T(sec._title),
+									Font = Enum.Font.GothamMedium,
+									TextSize = 9,
+									TextColor3 = Theme.TextMuted,
+									TextXAlignment = Enum.TextXAlignment.Left,
+									TextTruncate = Enum.TextTruncate.AtEnd,
+									Parent = rBtn,
+								})
+								local sTrack = Create("Frame", {
+									Size = UDim2.fromOffset(36, 18),
+									Position = UDim2.new(1, -46, 0.5, -9),
+									BackgroundColor3 = tObj.Value and Theme.Accent or Theme.ToggleOff,
+									BorderSizePixel = 0,
+									Parent = rBtn,
+								}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+								local sKnob = Create("Frame", {
+									Size = UDim2.fromOffset(12, 12),
+									Position = tObj.Value and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6),
+									BackgroundColor3 = Theme.Knob,
+									BorderSizePixel = 0,
+									Parent = sTrack,
+								}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+								AttachTapBounce(rBtn, rStroke, function() return tObj.Value and Theme.Accent or Theme.BorderMain end)
+								rBtn.MouseButton1Click:Connect(function()
+									local nv = not tObj.Value
+									tObj:SetValue(nv)
+									PlayTween(sTrack, AnimPresets.MicroTap, { BackgroundColor3 = nv and Theme.Accent or Theme.ToggleOff })
+									PlayTween(sKnob, AnimPresets.MicroTap, { Position = nv and UDim2.new(1, -15, 0.5, -6) or UDim2.new(0, 3, 0.5, -6) })
+									Tween(rStroke, 0.14, { Color = nv and Theme.Accent or Theme.BorderMain })
+									if OnFeatureToggled then OnFeatureToggled(st, nv) end
+								end)
+							else
+								local rStroke = Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 })
+								local rBtn = Create("TextButton", {
+									Size = UDim2.new(1, 0, 0, 36),
+									BackgroundColor3 = Theme.BgCard,
+									Text = "",
+									AutoButtonColor = false,
+									LayoutOrder = resultCount,
+									Parent = searchResultsScroll,
+								}, {
+									Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+									rStroke,
+								})
+								Create("TextLabel", {
+									Size = UDim2.new(1, -38, 0, 16),
+									Position = UDim2.fromOffset(10, 4),
+									BackgroundTransparency = 1,
+									Text = trSt,
+									Font = Enum.Font.GothamBold,
+									TextSize = 11,
+									TextColor3 = Theme.TextPrimary,
+									TextXAlignment = Enum.TextXAlignment.Left,
+									TextTruncate = Enum.TextTruncate.AtEnd,
+									Parent = rBtn,
+								})
+								Create("TextLabel", {
+									Size = UDim2.new(1, -38, 0, 12),
+									Position = UDim2.fromOffset(10, 20),
+									BackgroundTransparency = 1,
+									Text = T(cat._name) .. " › " .. T(sec._title),
+									Font = Enum.Font.GothamMedium,
+									TextSize = 9,
+									TextColor3 = Theme.TextMuted,
+									TextXAlignment = Enum.TextXAlignment.Left,
+									TextTruncate = Enum.TextTruncate.AtEnd,
+									Parent = rBtn,
+								})
+								Create("ImageLabel", {
+									Size = UDim2.fromOffset(13, 13),
+									Position = UDim2.new(1, -22, 0.5, -6),
+									BackgroundTransparency = 1,
+									Image = Icons.ArrowRight,
+									ImageColor3 = Theme.Accent,
+									Parent = rBtn,
+								})
+								AttachTapBounce(rBtn, rStroke)
+								rBtn.MouseButton1Click:Connect(function()
+									searchInput.Text = ""
+									OpenCategoryDetail(cat, sec)
+								end)
 							end
-							for _, item in ipairs(sec._items) do
-								local st = item.SearchText or ""
-								if string.find(string.lower(st), q, 1, true) or string.find(string.lower(T(st)), q, 1, true) then
-									matched = true
-									break
-								end
-							end
-							if matched then break end
 						end
 					end
-					cat._gridCard.Visible = matched ~= nil and matched ~= false
+					if resultCount >= 24 then break end
 				end
 			end
+			if resultCount >= 24 then break end
+		end
+
+		if resultCount == 0 then
+			Create("TextLabel", {
+				Size = UDim2.new(1, 0, 0, 36),
+				BackgroundTransparency = 1,
+				Text = (currentLang == "vi") and "Không tìm thấy tính năng phù hợp..." or "No matching features found...",
+				Font = Enum.Font.GothamMedium,
+				TextSize = 11,
+				TextColor3 = Theme.TextMuted,
+				Parent = searchResultsScroll,
+			})
 		end
 	end)
 
@@ -2027,8 +2518,8 @@ function Library:CreateWindow(config)
 	-- BUILD REUSABLE CONTROLS INSIDE ANY CONTAINER (Section / SubTab / Info)
 	-- ========================================================================
 	local function AttachControlMethods(Section, itemsHolder)
-		local function RegisterItem(frame, searchText)
-			table.insert(Section._items, { Frame = frame, SearchText = searchText or "" })
+		local function RegisterItem(frame, searchText, meta)
+			table.insert(Section._items, { Frame = frame, SearchText = searchText or "", Meta = meta })
 		end
 
 		function Section:CreateLabel(arg1, arg2)
@@ -2954,6 +3445,7 @@ function Library:CreateWindow(config)
 				PlayTween(track, AnimPresets.MicroTap, { BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff })
 				Tween(textLabel, 0.16, { TextColor3 = state and Theme.TextPrimary or Theme.TextSecondary })
 				Tween(rowStroke, 0.16, { Color = state and Theme.Accent or Theme.BorderMain })
+				SetStrokeGlow(rowStroke, state, Theme.Accent)
 				if perfMode == "high" then
 					-- Squash & Stretch mid-travel then spring settle on target side
 					local midPos = state and UDim2.new(0.5, -8, 0.5, -6) or UDim2.new(0.5, -12, 0.5, -6)
@@ -2975,6 +3467,7 @@ function Library:CreateWindow(config)
 				if callback then task.spawn(function() pcall(callback, state) end) end
 			end
 
+			if state then SetStrokeGlow(rowStroke, true, Theme.Accent) end
 			AttachTapBounce(row, rowStroke, function() return state and Theme.Accent or Theme.BorderMain end)
 			row.MouseEnter:Connect(function()
 				Tween(row, 0.12, { BackgroundColor3 = Theme.BgElementHover })
@@ -2992,7 +3485,7 @@ function Library:CreateWindow(config)
 			end)
 
 			if state and callback then task.spawn(function() pcall(callback, state) end) end
-			RegisterItem(row, labelText)
+			RegisterItem(row, labelText, { Kind = "Toggle", ToggleObj = obj, Label = labelText })
 			return obj
 		end
 		Section.AddToggle = Section.CreateToggle
@@ -3663,62 +4156,120 @@ function Library:CreateWindow(config)
 			title = tostring(title or "Section")
 
 			if isInfoTab then
-				-- Compact 2-column Info Card: Emerald Title (12px) + Bright White Value (14px bold)
+				local cardIndex = #Category._sections + 1
+				local infoStroke = Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 })
 				local infoCard = Create("Frame", {
 					Size = UDim2.new(1, 0, 0, 52),
 					BackgroundColor3 = Theme.BgCard,
 					BorderSizePixel = 0,
 					ClipsDescendants = true,
+					LayoutOrder = 100 + cardIndex,
 					Parent = infoPage,
 				}, {
 					Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
-					Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
+					infoStroke,
 				})
 
 				local headerLbl = Create("TextLabel", {
 					Size = UDim2.new(1, -20, 0, 18),
-					Position = UDim2.fromOffset(10, 7),
+					Position = UDim2.fromOffset(10, 6),
 					BackgroundTransparency = 1,
 					Text = title,
 					Font = Enum.Font.GothamBold,
-					TextSize = 12,
-					TextColor3 = Theme.Accent, -- #FF2A4B
+					TextSize = 11,
+					TextColor3 = Theme.SilverBright,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = infoCard,
 				})
 				BindText(headerLbl, title)
 
-				local valLbl = Create("TextLabel", {
-					Size = UDim2.new(1, -20, 0, 22),
+				local statusPill = Create("Frame", {
+					Size = UDim2.new(1, -20, 0, 21),
 					Position = UDim2.fromOffset(10, 26),
+					BackgroundColor3 = Color3.fromRGB(28, 32, 42),
+					BorderSizePixel = 0,
+					Parent = infoCard,
+				}, { Create("UICorner", { CornerRadius = UDim.new(0, 6) }) })
+
+				local pillDot = Create("Frame", {
+					Size = UDim2.fromOffset(6, 6),
+					Position = UDim2.new(0, 7, 0.5, -3),
+					BackgroundColor3 = Theme.TextMuted,
+					BorderSizePixel = 0,
+					Parent = statusPill,
+				}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
+				local valLbl = Create("TextLabel", {
+					Size = UDim2.new(1, -22, 1, 0),
+					Position = UDim2.fromOffset(18, 0),
 					BackgroundTransparency = 1,
-					Text = (currentLang == "vi") and "Chưa xuất hiện" or "Not Spawned",
+					Text = (currentLang == "vi") and "Chưa có" or "Hidden",
 					Font = Enum.Font.GothamBold,
-					TextSize = 14,
-					TextColor3 = Theme.TextPrimary, -- #F1F5F9
+					TextSize = 10,
+					TextColor3 = Theme.TextSecondary,
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextTruncate = Enum.TextTruncate.AtEnd,
-					Parent = infoCard,
+					Parent = statusPill,
 				})
 
-				local function FormatInfoValue(raw)
+				local function ApplyInfoState(raw)
 					local s = tostring(raw or "")
 					local trimmed = s:gsub("^%s+", ""):gsub("%s+$", "")
 					local stripped = trimmed:gsub("^[Ss]tatus:%s*", ""):gsub("^Trạng Thái:%s*", "")
-					if stripped == "" then
-						return (currentLang == "vi") and "Chưa xuất hiện" or "Not Spawned"
+					-- Strip big ugly red X emoji if present
+					stripped = stripped:gsub("❌", ""):gsub("✖", ""):gsub("^%s+", ""):gsub("%s+$", "")
+					local lower = string.lower(stripped)
+					local isInactive = (stripped == "")
+						or lower:find("chưa", 1, true)
+						or lower:find("not ", 1, true)
+						or lower:find("none", 1, true)
+						or lower:find("false", 1, true)
+						or lower:find("ẩn", 1, true)
+						or lower:find("no ", 1, true)
+						or lower == "off"
+						or lower == "x"
+
+					if isInactive then
+						valLbl.Text = (stripped == "" or lower == "x")
+							and ((currentLang == "vi") and "Chưa có" or "Hidden")
+							or T(stripped)
+						valLbl.TextColor3 = Theme.TextSecondary
+						statusPill.BackgroundColor3 = Color3.fromRGB(28, 32, 42)
+						pillDot.BackgroundColor3 = Theme.TextMuted
+						infoStroke.Color = Theme.BorderMain
+						SetStrokeGlow(infoStroke, false)
+						infoCard.LayoutOrder = 100 + cardIndex
+					else
+						valLbl.Text = T(stripped)
+						-- Pick neon accent color by event type (gold for Full Moon/Kitsune, red for Boss, emerald-cyan for Mirage/Ready)
+						local titleLower = string.lower(title)
+						local neonCol = Theme.Accent
+						local pillBg = Theme.AccentDeep
+						if titleLower:find("moon", 1, true) or titleLower:find("trăng", 1, true) or titleLower:find("kitsune", 1, true) then
+							neonCol = Color3.fromRGB(245, 158, 11)
+							pillBg = Color3.fromRGB(48, 34, 12)
+						elseif titleLower:find("mirage", 1, true) or titleLower:find("bí ẩn", 1, true) then
+							neonCol = Color3.fromRGB(56, 189, 248)
+							pillBg = Color3.fromRGB(14, 38, 52)
+						end
+						valLbl.TextColor3 = Theme.SilverBright
+						statusPill.BackgroundColor3 = pillBg
+						pillDot.BackgroundColor3 = neonCol
+						infoStroke.Color = neonCol
+						SetStrokeGlow(infoStroke, true, neonCol)
+						-- Push active events directly to the top of InfoPage
+						infoCard.LayoutOrder = 10 + cardIndex
 					end
-					return T(stripped)
 				end
 
 				local sec = { _title = title, _items = {} }
 				function sec:CreateLabel(arg1)
 					local initText = (type(arg1) == "table" and arg1.Text) or arg1 or ""
-					valLbl.Text = FormatInfoValue(initText)
+					ApplyInfoState(initText)
 					return {
 						SetText = function(_, newText)
-							valLbl.Text = FormatInfoValue(newText)
+							ApplyInfoState(newText)
 						end,
 					}
 				end
