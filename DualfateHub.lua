@@ -2276,11 +2276,11 @@ do
 	end
 end
 
-local lib = loadstring(game:HttpGet("https://raw.githubusercontent.com/bloxfruitsnokey/Banana/refs/heads/main/Banana/ui.luau"))()
+local lib = loadstring(game:HttpGet("https://raw.githubusercontent.com/hakewgming/DualfateHub/main/ui.luau"))()
 local v237 = lib:CreateWindow({
-	Title = "Banana Hub",
+	Title = "Dualfate Hub",
 	Subtitle = "Blox Fruit Script",
-	Image = "rbxassetid://5009915795"
+	Image = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png"
 })
 local t15 = {
 	Info = v237:AddTab("Info And Status"),
@@ -31480,8 +31480,8 @@ do
 end
 
 lib:Notify({
-	Title = "Banana Hub",
-	Description = "Banana Hub comeback",
-	Icon = "rbxassetid://5009915795",
+	Title = "Dualfate Hub",
+	Description = "Dualfate Hub loaded successfully",
+	Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
 	Duration = 5
 })
