@@ -1477,9 +1477,9 @@ function Library:CreateWindow(config)
 					local c = math.clamp(tonumber(current) or 0, 0, m)
 					local ratio = c / m
 					local pct = math.floor(ratio * 100 + 0.5)
-					titleLbl.Text = customTitle or string.format("Progress: %02d / %d (%d%%)", c, m, pct)
+					titleLbl.Text = T(customTitle or string.format("Progress: %02d / %d (%d%%)", c, m, pct))
 					if customBadge ~= nil then
-						badge.Text = tostring(customBadge)
+						badge.Text = T(tostring(customBadge))
 					end
 					Tween(fill, 0.3, { Size = UDim2.fromScale(ratio, 1) })
 				end
@@ -1516,7 +1516,7 @@ function Library:CreateWindow(config)
 					Size = UDim2.new(1, -28, 1, 0),
 					Position = UDim2.fromOffset(24, 0),
 					BackgroundTransparency = 1,
-					Text = text,
+					Text = T(text),
 					Font = Enum.Font.GothamBold,
 					TextSize = 11,
 					TextColor3 = Theme.AccentBright,
@@ -1529,7 +1529,7 @@ function Library:CreateWindow(config)
 
 				local obj = {}
 				function obj:SetStatus(newText, variant)
-					lbl.Text = tostring(newText or "")
+					lbl.Text = T(tostring(newText or ""))
 					if variant == "warning" then
 						pill.BackgroundColor3 = Theme.WarnBg
 						dot.BackgroundColor3 = Theme.WarnBorder
@@ -1592,7 +1592,7 @@ function Library:CreateWindow(config)
 					Size = UDim2.new(1, -86, 1, 0),
 					Position = UDim2.fromOffset(20, 0),
 					BackgroundTransparency = 1,
-					Text = "Error Notice",
+					Text = T("Error Notice"),
 					Font = Enum.Font.GothamBold,
 					TextSize = 11,
 					TextColor3 = Theme.ErrorText,
@@ -1604,7 +1604,7 @@ function Library:CreateWindow(config)
 					Size = UDim2.fromOffset(58, 20),
 					Position = UDim2.new(1, -58, 0, 0),
 					BackgroundColor3 = Color3.fromRGB(68, 28, 32),
-					Text = "Copy",
+					Text = T("Copy"),
 					Font = Enum.Font.GothamBold,
 					TextSize = 10,
 					TextColor3 = Theme.ErrorText,
@@ -1631,10 +1631,10 @@ function Library:CreateWindow(config)
 
 				copyBtn.MouseButton1Click:Connect(function()
 					CopyToClipboard(rawError)
-					copyBtn.Text = "Copied"
+					copyBtn.Text = T("Copied")
 					task.delay(1.5, function()
 						if copyBtn and copyBtn.Parent then
-							copyBtn.Text = "Copy"
+							copyBtn.Text = T("Copy")
 						end
 					end)
 				end)
@@ -2508,12 +2508,12 @@ function Library:CreateWindow(config)
 			local pct = math.floor(ratio * 100 + 0.5)
 			pctLbl.Text = string.format("%02d/%d | %d%%", c, m, pct)
 			if subtitleText and subtitleText ~= "" then
-				titleLbl.Text = tostring(subtitleText)
+				titleLbl.Text = T(tostring(subtitleText))
 			else
-				titleLbl.Text = hudTitle
+				titleLbl.Text = T(hudTitle)
 			end
 			if stepText and stepText ~= "" then
-				stepLbl.Text = "Step: " .. tostring(stepText)
+				stepLbl.Text = T("Step: " .. tostring(stepText))
 			end
 			Tween(fill, 0.3, { Size = UDim2.fromScale(ratio, 1) })
 		end

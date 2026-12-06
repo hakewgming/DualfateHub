@@ -431,6 +431,27 @@ Locales.vi = {
 	["Buy Ghoul Race"] = "Mua Tộc Quỷ (Ghoul)",
 	["Buy Cyborg Race (2.5k)"] = "Mua Tộc Người Máy (2.5k)",
 	["Buy Draco Race"] = "Mua Tộc Rồng (Draco)",
+
+	-- Auto Secret Status, Tracker & UI Elements
+	["First Sea Ready"] = "Sea 1 Sẵn Sàng",
+	["First Sea Only"] = "Chỉ Chạy Ở Sea 1",
+	["Checking Sea..."] = "Đang Kiểm Tra Sea...",
+	["Scanning Boss :00 & Red Chat..."] = "Đang Quét Boss :00 & Thông Báo Đỏ...",
+	["Boss :00: Loading..."] = "Boss :00: Đang tải...",
+	["Red Chat: Scanning..."] = "Thông Báo Đỏ: Đang quét...",
+	["Timed Boss: Loading..."] = "Boss Theo Giờ: Đang tải...",
+	["Random & Spawn: Loading..."] = "Ngẫu Nhiên & Spawn: Đang tải...",
+	["Red Chat: None detected in this server yet"] = "Thông Báo Đỏ: Chưa thấy nổ trong phòng này",
+	["All Boss Awakening quests completed!"] = "Đã phá đảo sạch Boss Thức Tỉnh!",
+	["All Random/Spawn quests completed!"] = "Đã xong hết nhiệm vụ Ngẫu Nhiên!",
+	["Error Notice"] = "Cảnh Báo Lỗi",
+	["Copy"] = "Chép",
+	["Copied"] = "Đã Chép",
+	["Step: Ready"] = "Bước: Sẵn sàng",
+	["Quest: Standby"] = "Nhiệm Vụ: Đang chờ lệnh",
+	["Step: Idle | Status: Ready"] = "Bước: Nghỉ | Trạng Thái: Sẵn sàng",
+	["Random Fruit Timer: Checking..."] = "Đếm Ngược Quay Trái: Đang kiểm tra...",
+	["Auto Secret"] = "Auto Secret",
 }
 
 function Locales.Translate(text, lang)
@@ -443,7 +464,50 @@ function Locales.Translate(text, lang)
 		return exact
 	end
 
-	-- Smart pattern fallbacks for remaining dynamic / shop / craft strings
+	-- Smart pattern translations for dynamic Auto Secret, Tracker & Gacha strings
+	local s = text
+	s = s:gsub("^Progress:", "Tiến Độ:")
+	s = s:gsub("^Queue:", "Hàng Đợi:")
+	s = s:gsub("^Quest:", "Nhiệm Vụ:")
+	s = s:gsub("^Step:", "Bước:")
+	s = s:gsub("| Status:", "| Trạng Thái:")
+	s = s:gsub("^Status:", "Trạng Thái:")
+	s = s:gsub("^Next Boss :00 in ", "Boss :00 sau ")
+	s = s:gsub("^BOSS ALERT:", "BÁO ĐỘNG BOSS:")
+	s = s:gsub("^RED ALERT:", "THÔNG BÁO ĐỎ:")
+	s = s:gsub("^Boss :00: Next in ", "Boss :00: Sắp mở sau ")
+	s = s:gsub("%(Check Secret Master at :50%)", "(Gặp Secret Master lúc :50)")
+	s = s:gsub("^Red Chat: None detected in this server yet", "Thông Báo Đỏ: Chưa thấy nổ trong phòng này")
+	s = s:gsub("^Red Chat:", "Thông Báo Đỏ:")
+	s = s:gsub("(%d+)s ago", "%1s trước")
+	s = s:gsub("^Timed Boss %((%d+/%d+) Done%):", "Boss Theo Giờ (%1 Xong):")
+	s = s:gsub("^Random & Spawn %((%d+/%d+) Done%):", "Ngẫu Nhiên & Spawn (%1 Xong):")
+	s = s:gsub("All Boss Awakening quests completed!", "Đã phá đảo sạch Boss Thức Tỉnh!")
+	s = s:gsub("All Random/Spawn quests completed!", "Đã xong hết nhiệm vụ Ngẫu Nhiên!")
+	s = s:gsub("%[WAIT :00%]", "[CHỜ :00]")
+	s = s:gsub("%[WAIT%]", "[ĐANG CHỜ]")
+	s = s:gsub("%[SPAWNED%]", "[ĐANG CÓ]")
+	s = s:gsub("%[RED CHAT%]", "[CHỮ ĐỎ]")
+	s = s:gsub("%[LIVE%]", "[ĐANG RA]")
+	s = s:gsub("%[NEXT ", "[SẮP RA ")
+	s = s:gsub("%[CD ", "[HỒI ")
+	s = s:gsub("%[SKIP ", "[BỎ QUA ")
+	s = s:gsub("Standby — Ready", "Đang chờ — Sẵn sàng")
+	s = s:gsub("Scanning First Sea%.%.%.", "Đang quét Sea 1...")
+	s = s:gsub("Captain needs time", "Thuyền trưởng đang hồi chiêu")
+	s = s:gsub("Travel to ", "Đang bay tới ")
+	s = s:gsub("Go to ", "Đang đi tới ")
+	s = s:gsub("Talk to ", "Nói chuyện với ")
+	s = s:gsub("Waiting for ", "Đang chờ ")
+	s = s:gsub("Defeat ", "Đang hạ ")
+	s = s:gsub("Shake XMark tree until Treasure Map drops", "Đấm cây tìm Bản Đồ Kho Báu")
+	s = s:gsub("Random Fruit Cooldown:", "Hồi Chiêu Quay Trái:")
+	s = s:gsub("Random Fruit: Ready!", "Quay Trái: Sẵn Sàng!")
+	if s ~= text then
+		return s
+	end
+
+	-- Smart pattern fallbacks for remaining shop / craft / ESP / farm strings
 	if text:sub(1, 4) == "Buy " then
 		return "Mua " .. text:sub(5)
 	elseif text:sub(1, 6) == "Craft " then
@@ -454,8 +518,6 @@ function Locales.Translate(text, lang)
 		return "Auto Cày " .. text:sub(11)
 	elseif text:sub(1, 12) == "Teleport to " then
 		return "Bay Tới " .. text:sub(13)
-	elseif text:sub(1, 7) == "Status:" then
-		return "Trạng Thái:" .. text:sub(8)
 	end
 
 	return text
