@@ -730,135 +730,28 @@ function Library.ToggleUI(forceState)
 end
 
 -- ============================================================================
--- 4. TOAST NOTIFICATION SYSTEM (ShowNotify / Notify)
+-- 4. UNIFIED DYNAMIC ISLAND NOTIFICATION BRIDGE (ShowNotify / Notify)
 -- ============================================================================
+local activeIslandNotifyFn = nil
+local pendingIslandNotify = nil
+
 function Library:ShowNotify(opts)
 	opts = opts or {}
 	local title = opts.Title or "Dualfate Hub"
 	local desc = opts.Description or opts.Content or ""
-	local duration = opts.Duration or 3
-	local iconAsset = ResolveLogoAsset(opts.Icon)
-	if iconAsset == "" then iconAsset = activeLogoAsset end
+	local duration = opts.Duration or 2.8
+	local badge = opts.Badge
 
-	if not activeNotifyContainer or not activeNotifyContainer.Parent then
-		local guiParent = GetGuiParent()
-		local existing = guiParent:FindFirstChild("DualfateHub_UI")
-		if not existing then
-			existing = Create("ScreenGui", {
-				Name = "DualfateHub_UI",
-				ResetOnSpawn = false,
-				IgnoreGuiInset = true,
-				ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-				Parent = guiParent,
-			})
-		end
-		activeScreenGui = existing
-		activeNotifyContainer = Create("Frame", {
-			Name = "Notifications",
-			Size = UDim2.new(0, 300, 1, -24),
-			Position = UDim2.new(1, -314, 0, 12),
-			BackgroundTransparency = 1,
-			ZIndex = 70,
-			Parent = existing,
-		}, {
-			Create("UIListLayout", {
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				VerticalAlignment = Enum.VerticalAlignment.Bottom,
-				Padding = UDim.new(0, 8),
-			}),
-		})
+	if activeIslandNotifyFn and onboardingDone then
+		activeIslandNotifyFn(title, desc, duration, badge)
+	else
+		pendingIslandNotify = {
+			Title = title,
+			Desc = desc,
+			Duration = duration,
+			Badge = badge,
+		}
 	end
-
-	local slot = Create("Frame", {
-		Name = "ToastSlot",
-		Size = UDim2.new(1, 0, 0, 64),
-		BackgroundTransparency = 1,
-		ClipsDescendants = false,
-		Parent = activeNotifyContainer,
-	})
-
-	local toast = Create("Frame", {
-		Name = "Toast",
-		Size = UDim2.new(1, 0, 1, 0),
-		Position = UDim2.new(1, 32, 0, 0),
-		BackgroundColor3 = Theme.BgCard,
-		BackgroundTransparency = (perfMode == "low") and 0 or 0.06,
-		BorderSizePixel = 0,
-		ClipsDescendants = true,
-		Parent = slot,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
-		Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
-		Create("Frame", {
-			Size = UDim2.new(0, 3, 1, 0),
-			BackgroundColor3 = Theme.Accent,
-			BorderSizePixel = 0,
-		}),
-	})
-
-	local logoHolder = BuildLogoBadge(toast, 34, iconAsset, false)
-	logoHolder.Position = UDim2.new(0, 11, 0.5, -17)
-
-	Create("TextLabel", {
-		Size = UDim2.new(1, -60, 0, 18),
-		Position = UDim2.fromOffset(54, 8),
-		BackgroundTransparency = 1,
-		Text = T(tostring(title)),
-		Font = Enum.Font.GothamBold,
-		TextSize = 12,
-		TextColor3 = Theme.Accent,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = toast,
-	})
-
-	Create("TextLabel", {
-		Size = UDim2.new(1, -60, 0, 26),
-		Position = UDim2.fromOffset(54, 26),
-		BackgroundTransparency = 1,
-		Text = T(tostring(desc)),
-		Font = Enum.Font.GothamMedium,
-		TextSize = 11,
-		TextColor3 = Theme.TextSecondary,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		TextWrapped = true,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = toast,
-	})
-
-	-- Bottom countdown progress bar
-	local timerBar = Create("Frame", {
-		Name = "TimerBar",
-		Size = UDim2.new(1, -3, 0, 2),
-		Position = UDim2.new(0, 3, 1, -2),
-		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
-		BorderSizePixel = 0,
-		Parent = toast,
-	}, {
-		Create("UIGradient", {
-			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Theme.Accent),
-				ColorSequenceKeypoint.new(1, Theme.Silver),
-			}),
-		}),
-	})
-
-	PlayTween(toast, AnimPresets.BounceOpen, { Position = UDim2.fromOffset(0, 0) })
-	local timerTw = TweenService:Create(timerBar, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) })
-	timerTw:Play()
-
-	task.delay(duration, function()
-		if toast and toast.Parent then
-			local outTw = PlayTween(toast, AnimPresets.SmoothClose, { Position = UDim2.new(1, 36, 0, 0), BackgroundTransparency = 1 })
-			if outTw then outTw.Completed:Wait() end
-			if slot and slot.Parent then
-				local colTw = PlayTween(slot, AnimPresets.LowEnd, { Size = UDim2.new(1, 0, 0, 0) })
-				if colTw then colTw.Completed:Wait() end
-				if slot and slot.Parent then slot:Destroy() end
-			end
-		end
-	end)
 end
 Library.Notify = Library.ShowNotify
 
@@ -1141,26 +1034,25 @@ function Library:CreateWindow(config)
 	})
 	activeScreenGui = screenGui
 
-	activeNotifyContainer = Create("Frame", {
-		Name = "Notifications",
-		Size = UDim2.new(0, 300, 1, -24),
-		Position = UDim2.new(1, -314, 0, 12),
-		BackgroundTransparency = 1,
-		ZIndex = 70,
-		Parent = screenGui,
-	}, {
-		Create("UIListLayout", {
-			SortOrder = Enum.SortOrder.LayoutOrder,
-			VerticalAlignment = Enum.VerticalAlignment.Bottom,
-			Padding = UDim.new(0, 8),
-		}),
-	})
-
 	-- ========================================================================
-	-- INDEPENDENT DYNAMIC ISLAND (Top-Center, Collapsed Pill <-> Expanded Card)
+	-- INDEPENDENT DYNAMIC ISLAND (Top-Center: All Features + Unified Alerts)
 	-- ========================================================================
 	local islandExpanded = false
 	local islandCollapseToken = 0
+	local islandAlertToken = 0
+	local islandState = {
+		miniHudActive = false,
+		taskTitle = nil,
+		taskBadge = nil,
+		taskStep = nil,
+		taskRatio = 0,
+		customTitle = nil,
+		customBadge = nil,
+		customStep = nil,
+		customRatio = 0,
+		activeFeatures = {},
+		alertActive = false,
+	}
 
 	local islandBtn = Create("TextButton", {
 		Name = "DynamicIsland",
@@ -1173,102 +1065,112 @@ function Library:CreateWindow(config)
 		AutoButtonColor = false,
 		ClipsDescendants = true,
 		Visible = false,
-		ZIndex = 65,
+		ZIndex = 75,
 		Parent = screenGui,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(0, 15) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.1, Transparency = 0.35 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.2, Transparency = 0.25 }),
 	})
 
 	local islandDot = Create("Frame", {
 		Size = UDim2.fromOffset(8, 8),
 		Position = UDim2.fromOffset(11, 11),
-		BackgroundColor3 = Theme.AccentNeon,
+		BackgroundColor3 = Theme.Accent,
 		BorderSizePixel = 0,
-		ZIndex = 66,
+		ZIndex = 76,
 		Parent = islandBtn,
 	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
 	local islandTitle = Create("TextLabel", {
-		Size = UDim2.new(1, -92, 0, 20),
+		Size = UDim2.new(1, -104, 0, 20),
 		Position = UDim2.fromOffset(26, 5),
 		BackgroundTransparency = 1,
 		Text = "Dualfate Hub",
 		Font = Enum.Font.GothamBold,
 		TextSize = 11,
-		TextColor3 = Theme.TextPrimary,
+		TextColor3 = Theme.SilverBright,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
-		ZIndex = 66,
+		ZIndex = 76,
 		Parent = islandBtn,
 	})
 
 	local islandPct = Create("TextLabel", {
-		Size = UDim2.fromOffset(62, 20),
-		Position = UDim2.new(1, -70, 0, 5),
+		Size = UDim2.fromOffset(72, 20),
+		Position = UDim2.new(1, -80, 0, 5),
 		BackgroundTransparency = 1,
-		Text = "0/40 | 0%",
+		Text = "READY",
 		Font = Enum.Font.GothamBold,
 		TextSize = 10,
-		TextColor3 = Theme.AccentNeon,
+		TextColor3 = Theme.Accent,
 		TextXAlignment = Enum.TextXAlignment.Right,
-		ZIndex = 66,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 76,
 		Parent = islandBtn,
 	})
 
 	local islandStep = Create("TextLabel", {
-		Size = UDim2.new(1, -24, 0, 16),
-		Position = UDim2.fromOffset(12, 30),
+		Size = UDim2.new(1, -24, 0, 18),
+		Position = UDim2.fromOffset(12, 29),
 		BackgroundTransparency = 1,
-		Text = "Step: Ready",
+		Text = "Ready",
 		Font = Enum.Font.GothamMedium,
 		TextSize = 10,
 		TextColor3 = Theme.TextSecondary,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Visible = false,
-		ZIndex = 66,
+		ZIndex = 76,
 		Parent = islandBtn,
 	})
 
 	local islandTrack = Create("Frame", {
-		Size = UDim2.new(1, -24, 0, 6),
+		Size = UDim2.new(1, -24, 0, 4),
 		Position = UDim2.fromOffset(12, 54),
 		BackgroundColor3 = Theme.BgElement,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Visible = false,
-		ZIndex = 66,
+		ZIndex = 76,
 		Parent = islandBtn,
 	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
 	local islandFill = Create("Frame", {
 		Size = UDim2.fromScale(0, 1),
-		BackgroundColor3 = Theme.AccentNeon,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
-		ZIndex = 67,
+		ZIndex = 77,
 		Parent = islandTrack,
-	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Theme.Accent),
+				ColorSequenceKeypoint.new(1, Theme.Silver),
+			}),
+		}),
+	})
 
-	local function SetIslandExpanded(exp, autoCollapseSec)
+	local function SetIslandExpanded(exp, autoCollapseSec, customWidth)
 		islandExpanded = exp == true
 		islandCollapseToken += 1
 		local myToken = islandCollapseToken
 		if islandExpanded then
 			islandStep.Visible = true
 			islandTrack.Visible = true
+			local targetW = customWidth or 306
 			if perfMode == "high" then
-				islandStep.Position = UDim2.fromOffset(14, 22)
+				islandStep.Position = UDim2.fromOffset(12, 22)
 				islandStep.TextTransparency = 1
 				islandTrack.Position = UDim2.fromOffset(12, 48)
-				PlayTween(islandStep, AnimPresets.SlidePage, { Position = UDim2.fromOffset(14, 30), TextTransparency = 0 })
+				PlayTween(islandStep, AnimPresets.SlidePage, { Position = UDim2.fromOffset(12, 29), TextTransparency = 0 })
 				PlayTween(islandTrack, AnimPresets.SlidePage, { Position = UDim2.fromOffset(12, 54) })
 			else
-				islandStep.Position = UDim2.fromOffset(14, 30)
+				islandStep.Position = UDim2.fromOffset(12, 29)
 				islandStep.TextTransparency = 0
 				islandTrack.Position = UDim2.fromOffset(12, 54)
 			end
-			PlayTween(islandBtn, AnimPresets.BounceOpen, { Size = UDim2.fromOffset(296, 72) })
+			PlayTween(islandBtn, AnimPresets.BounceOpen, { Size = UDim2.fromOffset(targetW, 66) })
 			if autoCollapseSec and autoCollapseSec > 0 then
 				task.delay(autoCollapseSec, function()
 					if islandCollapseToken == myToken and islandExpanded then
@@ -1288,8 +1190,116 @@ function Library:CreateWindow(config)
 		end
 	end
 
+	local function RefreshIslandIdle()
+		if islandState.alertActive then return end
+		if islandState.miniHudActive and islandState.taskTitle then
+			islandTitle.Text = islandState.taskTitle
+			islandPct.Text = islandState.taskBadge or "ACTIVE"
+			islandStep.Text = islandState.taskStep or ((currentLang == "vi") and "Đang chạy Auto Secret..." or "Running Auto Secret...")
+			Tween(islandFill, 0.25, { Size = UDim2.fromScale(islandState.taskRatio or 0, 1) })
+		elseif islandState.customTitle then
+			islandTitle.Text = T(islandState.customTitle)
+			islandPct.Text = islandState.customBadge or "LIVE"
+			islandStep.Text = T(islandState.customStep or "Active")
+			Tween(islandFill, 0.25, { Size = UDim2.fromScale(islandState.customRatio or 1, 1) })
+		elseif #islandState.activeFeatures > 0 then
+			local count = #islandState.activeFeatures
+			local latest = T(islandState.activeFeatures[count])
+			islandTitle.Text = latest
+			islandPct.Text = string.format("%d ON", count)
+			local preview = {}
+			for i = count, math.max(1, count - 2), -1 do
+				table.insert(preview, T(islandState.activeFeatures[i]))
+			end
+			local prefix = (currentLang == "vi") and "Đang bật: " or "Active: "
+			islandStep.Text = prefix .. table.concat(preview, " • ")
+			Tween(islandFill, 0.25, { Size = UDim2.fromScale(1, 1) })
+		else
+			islandTitle.Text = "Dualfate Hub"
+			islandPct.Text = "READY"
+			islandStep.Text = (currentLang == "vi") and "Sẵn sàng • Mở Menu để bật chức năng" or "Ready • Open Menu to enable features"
+			Tween(islandFill, 0.25, { Size = UDim2.fromScale(0, 1) })
+		end
+	end
+
+	local function PushIslandAlert(title, desc, duration, badgeOverride)
+		if not islandBtn or not islandBtn.Parent then return end
+		duration = math.clamp(tonumber(duration) or 2.8, 1.2, 8)
+		islandAlertToken += 1
+		local myAlertTok = islandAlertToken
+		islandState.alertActive = true
+		if onboardingDone then
+			islandBtn.Visible = true
+		end
+
+		local cleanTitle = T(tostring(title or "Dualfate Hub"))
+		local cleanDesc = T(tostring(desc or ""))
+		if cleanDesc == "" then
+			cleanDesc = (currentLang == "vi") and "Thông báo hệ thống" or "System notification"
+		end
+
+		islandTitle.Text = cleanTitle
+		islandPct.Text = badgeOverride
+			or (islandState.miniHudActive and islandState.taskBadge)
+			or (#islandState.activeFeatures > 0 and string.format("%d ON", #islandState.activeFeatures))
+			or "ALERT"
+		islandStep.Text = cleanDesc
+
+		-- Countdown bar animation (1.0 -> 0.0 over duration)
+		CancelTweensFor(islandFill, { Size = true })
+		islandFill.Size = UDim2.fromScale(1, 1)
+		local timerTw = TweenService:Create(islandFill, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.fromScale(0, 1) })
+		local map = activeTweens[islandFill]
+		if not map then
+			map = {}
+			activeTweens[islandFill] = map
+		end
+		map.Size = timerTw
+		timerTw:Play()
+
+		SetIslandExpanded(true, nil, 314)
+
+		task.delay(duration, function()
+			if islandAlertToken == myAlertTok then
+				islandState.alertActive = false
+				SetIslandExpanded(false)
+				RefreshIslandIdle()
+			end
+		end)
+	end
+
+	local function OnFeatureToggled(featureName, isEnabled)
+		local list = islandState.activeFeatures
+		for i = #list, 1, -1 do
+			if list[i] == featureName then
+				table.remove(list, i)
+			end
+		end
+		if isEnabled then
+			table.insert(list, featureName)
+		end
+		if onboardingDone then
+			local statusMsg = isEnabled
+				and ((currentLang == "vi") and ("Đã bật • " .. tostring(#list) .. " chức năng đang chạy") or ("Enabled • " .. tostring(#list) .. " active"))
+				or ((currentLang == "vi") and "Đã tắt chức năng" or "Disabled")
+			PushIslandAlert(featureName, statusMsg, 2.0, isEnabled and "ON" or "OFF")
+		else
+			RefreshIslandIdle()
+		end
+	end
+
+	activeIslandNotifyFn = PushIslandAlert
+
 	islandBtn.MouseButton1Click:Connect(function()
-		SetIslandExpanded(not islandExpanded, not islandExpanded and 4 or nil)
+		if islandState.alertActive then
+			islandAlertToken += 1
+			islandState.alertActive = false
+			SetIslandExpanded(false)
+			RefreshIslandIdle()
+		else
+			RefreshIslandIdle()
+			SetIslandExpanded(not islandExpanded, not islandExpanded and 4 or nil)
+		end
 	end)
 
 	-- Gentle pulsing dot for Dynamic Island (High-End mode only)
@@ -2344,7 +2354,12 @@ function Library:CreateWindow(config)
 				Tween(row, 0.12, { BackgroundColor3 = Theme.BgCard })
 				Tween(rowStroke, 0.12, { Color = state and Theme.Accent or Theme.BorderMain })
 			end)
-			row.MouseButton1Click:Connect(function() obj:SetValue(not state) end)
+			row.MouseButton1Click:Connect(function()
+				obj:SetValue(not state)
+				if OnFeatureToggled then
+					OnFeatureToggled(labelText, state)
+				end
+			end)
 
 			if state and callback then task.spawn(function() pcall(callback, state) end) end
 			RegisterItem(row, labelText)
@@ -3175,34 +3190,51 @@ function Library:CreateWindow(config)
 	end
 	Window.AddTab = Window.CreateTab
 
-	-- Dynamic Island Controller (replaces MiniHUD seamlessly)
+	-- Dynamic Island Controller (Unified for Auto Secret + All Hub Features)
+	function Window:SetIslandStatus(title, badge, step, ratio)
+		islandState.customTitle = title and tostring(title) or nil
+		islandState.customBadge = badge and tostring(badge) or nil
+		islandState.customStep = step and tostring(step) or nil
+		if ratio ~= nil then
+			islandState.customRatio = math.clamp(tonumber(ratio) or 0, 0, 1)
+		end
+		RefreshIslandIdle()
+	end
+
 	function Window:CreateMiniHUD(opts)
 		opts = opts or {}
 		local defaultTitle = tostring(opts.Title or "Auto Secret")
 		local lastStep = ""
 		return {
 			SetVisible = function(_, vis)
-				islandBtn.Visible = vis == true
-				if not vis then SetIslandExpanded(false) end
+				islandState.miniHudActive = (vis == true)
+				if not islandState.miniHudActive then
+					islandState.taskTitle = nil
+					islandState.taskBadge = nil
+					islandState.taskStep = nil
+					islandState.taskRatio = 0
+				end
+				RefreshIslandIdle()
 			end,
 			Update = function(_, current, maxVal, subtitleText, stepText)
 				local m = math.max(1, tonumber(maxVal) or 40)
 				local c = math.clamp(tonumber(current) or 0, 0, m)
 				local ratio = c / m
 				local pct = math.floor(ratio * 100 + 0.5)
-				islandTitle.Text = T(tostring((subtitleText and subtitleText ~= "") and subtitleText or defaultTitle))
-				islandPct.Text = string.format("%02d/%d | %d%%", c, m, pct)
-				Tween(islandFill, 0.28, { Size = UDim2.fromScale(ratio, 1) })
+				islandState.miniHudActive = true
+				islandState.taskTitle = T(tostring((subtitleText and subtitleText ~= "") and subtitleText or defaultTitle))
+				islandState.taskBadge = string.format("%02d/%d | %d%%", c, m, pct)
+				islandState.taskRatio = ratio
 				if stepText and stepText ~= "" then
 					local translatedStep = T("Step: " .. tostring(stepText))
-					islandStep.Text = translatedStep
-					-- Auto-expand briefly when an important alert/boss step occurs
+					islandState.taskStep = translatedStep
 					local lower = tostring(stepText):lower()
 					if translatedStep ~= lastStep and (lower:find("boss", 1, true) or lower:find("alert", 1, true) or lower:find("preempt", 1, true)) then
-						SetIslandExpanded(true, 4)
+						PushIslandAlert(islandState.taskTitle, translatedStep, 3.5, islandState.taskBadge)
 					end
 					lastStep = translatedStep
 				end
+				RefreshIslandIdle()
 			end,
 			Expand = function(_, seconds)
 				SetIslandExpanded(true, seconds or 4)
@@ -3216,6 +3248,13 @@ function Library:CreateWindow(config)
 			perfBadge.Text = (selectedPerf == "low")
 				and ("Z SERIES • " .. T("Low-End Mode"))
 				or ("Z SERIES • " .. T("High-End Mode"))
+			islandBtn.Visible = true
+			RefreshIslandIdle()
+			if pendingIslandNotify then
+				local p = pendingIslandNotify
+				pendingIslandNotify = nil
+				PushIslandAlert(p.Title, p.Desc, p.Duration, p.Badge)
+			end
 			SetMenuVisible(true)
 		end)
 	end)
