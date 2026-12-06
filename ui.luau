@@ -2158,6 +2158,353 @@ function Library:CreateWindow(config)
 			}
 		end
 
+		function Section:CreateIslandQuestPicker(opts)
+			opts = opts or {}
+			local onToggleQuest = opts.OnToggleQuest
+			local onToggleIsland = opts.OnToggleIsland
+			local onSelectAll = opts.OnSelectAll
+			local onClearAll = opts.OnClearAll
+
+			local root = Create("Frame", {
+				Name = "IslandQuestPicker",
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Parent = itemsHolder,
+			}, {
+				Create("UIListLayout", {
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 8),
+				}),
+			})
+
+			-- Top Summary & Quick Action Bar
+			local topBarCard = Create("Frame", {
+				Size = UDim2.new(1, 0, 0, 62),
+				BackgroundColor3 = Theme.BgCard,
+				BorderSizePixel = 0,
+				LayoutOrder = 1,
+				Parent = root,
+			}, {
+				Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+				Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
+			})
+
+			local summaryLbl = Create("TextLabel", {
+				Size = UDim2.new(1, -20, 0, 18),
+				Position = UDim2.fromOffset(10, 6),
+				BackgroundTransparency = 1,
+				Text = "Đang tải danh sách đảo & nhiệm vụ...",
+				Font = Enum.Font.GothamBold,
+				TextSize = 11,
+				TextColor3 = Theme.SilverBright,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				TextTruncate = Enum.TextTruncate.AtEnd,
+				Parent = topBarCard,
+			})
+
+			local actionsRow = Create("Frame", {
+				Size = UDim2.new(1, -20, 0, 26),
+				Position = UDim2.fromOffset(10, 29),
+				BackgroundTransparency = 1,
+				Parent = topBarCard,
+			}, {
+				Create("UIListLayout", {
+					FillDirection = Enum.FillDirection.Horizontal,
+					Padding = UDim.new(0, 6),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+			})
+
+			local function MakeActionBtn(txt, isAccent, order, onClick)
+				local bStroke = Create("UIStroke", {
+					Color = isAccent and Theme.Accent or Theme.BorderMain,
+					Thickness = 1,
+					Transparency = isAccent and 0.25 or 0,
+				})
+				local b = Create("TextButton", {
+					Size = UDim2.new(0.49, -2, 1, 0),
+					BackgroundColor3 = isAccent and Theme.AccentDeep or Theme.BgElement,
+					Text = txt,
+					Font = Enum.Font.GothamBold,
+					TextSize = 10,
+					TextColor3 = isAccent and Theme.SilverBright or Theme.TextSecondary,
+					AutoButtonColor = false,
+					LayoutOrder = order,
+					Parent = actionsRow,
+				}, {
+					Create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+					bStroke,
+				})
+				AttachTapBounce(b, bStroke, function() return isAccent and Theme.Accent or Theme.BorderMain end)
+				b.MouseButton1Click:Connect(function()
+					if onClick then onClick() end
+				end)
+				return b
+			end
+
+			MakeActionBtn("Chọn tất cả chưa xong", true, 1, function()
+				if onSelectAll then onSelectAll() end
+			end)
+			MakeActionBtn("Xoá chọn (Chạy Tự Động)", false, 2, function()
+				if onClearAll then onClearAll() end
+			end)
+
+			local listHolder = Create("Frame", {
+				Name = "IslandList",
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				LayoutOrder = 2,
+				Parent = root,
+			}, {
+				Create("UIListLayout", {
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 8),
+				}),
+			})
+
+			local lastFingerprint = ""
+
+			local function BuildStarsText(doneCount, totalCount)
+				local out = ""
+				for i = 1, totalCount do
+					out = out .. (i <= doneCount and "★" or "☆")
+				end
+				return string.format("%s (%d/%d)", out, doneCount, totalCount)
+			end
+
+			local function Render(groups)
+				if type(groups) ~= "table" then return end
+
+				-- Compute fingerprint to avoid unnecessary UI rebuilds
+				local fpParts = {}
+				local totalQuests, doneQuests, selectedQuests = 0, 0, 0
+				for _, g in ipairs(groups) do
+					fpParts[#fpParts + 1] = g.island .. ":" .. tostring(g.doneCount)
+					for _, q in ipairs(g.quests or {}) do
+						totalQuests += 1
+						if q.completed then doneQuests += 1 end
+						if q.selected then selectedQuests += 1 end
+						fpParts[#fpParts + 1] = (q.completed and "1" or "0") .. (q.selected and "S" or "N")
+					end
+				end
+				local fp = table.concat(fpParts, "|")
+				if fp == lastFingerprint then return end
+				lastFingerprint = fp
+
+				local remain = math.max(0, totalQuests - doneQuests)
+				summaryLbl.Text = string.format(
+					"Còn lại: %d/%d nhiệm vụ (Đã ẩn %d xong)  •  Đang chọn: %d",
+					remain, totalQuests, doneQuests, selectedQuests
+				)
+
+				for _, ch in ipairs(listHolder:GetChildren()) do
+					if ch:IsA("GuiObject") then ch:Destroy() end
+				end
+
+				local shownIslands = 0
+				for idx, g in ipairs(groups) do
+					-- Filter only incomplete quests (strictly hide completed quests)
+					local pendingQuests = {}
+					local allPendingSelected = true
+					for _, q in ipairs(g.quests or {}) do
+						if not q.completed then
+							pendingQuests[#pendingQuests + 1] = q
+							if not q.selected then allPendingSelected = false end
+						end
+					end
+
+					if #pendingQuests > 0 then
+						shownIslands += 1
+						local card = Create("Frame", {
+							Name = "IslandCard_" .. tostring(g.island),
+							Size = UDim2.new(1, 0, 0, 0),
+							AutomaticSize = Enum.AutomaticSize.Y,
+							BackgroundColor3 = Theme.BgCard,
+							BorderSizePixel = 0,
+							LayoutOrder = idx,
+							Parent = listHolder,
+						}, {
+							Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+							Create("UIStroke", {
+								Color = allPendingSelected and Theme.Accent or Theme.BorderMain,
+								Thickness = 1,
+							}),
+							Create("UIPadding", {
+								PaddingLeft = UDim.new(0, 10),
+								PaddingRight = UDim.new(0, 10),
+								PaddingTop = UDim.new(0, 8),
+								PaddingBottom = UDim.new(0, 8),
+							}),
+							Create("UIListLayout", {
+								SortOrder = Enum.SortOrder.LayoutOrder,
+								Padding = UDim.new(0, 5),
+							}),
+						})
+
+						-- Island Header Row: Island Name + 3-Star Meter + Select Island Button
+						local hdr = Create("Frame", {
+							Size = UDim2.new(1, 0, 0, 22),
+							BackgroundTransparency = 1,
+							LayoutOrder = 1,
+							Parent = card,
+						})
+
+						Create("TextLabel", {
+							Size = UDim2.new(1, -155, 1, 0),
+							BackgroundTransparency = 1,
+							Text = tostring(g.island),
+							Font = Enum.Font.GothamBold,
+							TextSize = 12,
+							TextColor3 = Theme.SilverBright,
+							TextXAlignment = Enum.TextXAlignment.Left,
+							TextTruncate = Enum.TextTruncate.AtEnd,
+							Parent = hdr,
+						})
+
+						Create("TextLabel", {
+							Size = UDim2.fromOffset(72, 18),
+							Position = UDim2.new(1, -152, 0.5, -9),
+							BackgroundTransparency = 1,
+							Text = BuildStarsText(g.doneCount or 0, g.totalCount or 3),
+							Font = Enum.Font.GothamBold,
+							TextSize = 10,
+							TextColor3 = Theme.Accent,
+							TextXAlignment = Enum.TextXAlignment.Right,
+							Parent = hdr,
+						})
+
+						local islStroke = Create("UIStroke", {
+							Color = allPendingSelected and Theme.Accent or Theme.BorderSoft,
+							Thickness = 1,
+						})
+						local islBtn = Create("TextButton", {
+							Size = UDim2.fromOffset(72, 20),
+							Position = UDim2.new(1, -72, 0.5, -10),
+							BackgroundColor3 = allPendingSelected and Theme.AccentDeep or Theme.BgElement,
+							Text = allPendingSelected and "✓ Đã chọn" or "+ Chọn đảo",
+							Font = Enum.Font.GothamBold,
+							TextSize = 9,
+							TextColor3 = allPendingSelected and Theme.SilverBright or Theme.TextSecondary,
+							AutoButtonColor = false,
+							Parent = hdr,
+						}, {
+							Create("UICorner", { CornerRadius = UDim.new(0, 5) }),
+							islStroke,
+						})
+						AttachTapBounce(islBtn, islStroke, function()
+							return allPendingSelected and Theme.Accent or Theme.BorderSoft
+						end)
+						islBtn.MouseButton1Click:Connect(function()
+							if onToggleIsland then onToggleIsland(g.island, not allPendingSelected) end
+						end)
+
+						-- Individual Incomplete Quest Rows (Star 1 / Star 2 / Star 3)
+						for qIdx, q in ipairs(pendingQuests) do
+							local isSel = q.selected == true
+							local qStroke = Create("UIStroke", {
+								Color = isSel and Theme.Accent or Theme.BorderMain,
+								Thickness = 1,
+							})
+							local qRow = Create("TextButton", {
+								Size = UDim2.new(1, 0, 0, 30),
+								BackgroundColor3 = isSel and Theme.AccentDeep or Theme.BgInput,
+								Text = "",
+								AutoButtonColor = false,
+								LayoutOrder = qIdx + 1,
+								Parent = card,
+							}, {
+								Create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+								qStroke,
+							})
+
+							Create("TextLabel", {
+								Size = UDim2.fromOffset(48, 18),
+								Position = UDim2.new(0, 7, 0.5, -9),
+								BackgroundColor3 = isSel and Theme.Accent or Theme.BgCard,
+								Text = "★ Sao " .. tostring(q.starIndex or qIdx),
+								Font = Enum.Font.GothamBold,
+								TextSize = 9,
+								TextColor3 = isSel and Theme.SilverBright or Theme.TextSecondary,
+								Parent = qRow,
+							}, { Create("UICorner", { CornerRadius = UDim.new(0, 4) }) })
+
+							Create("TextLabel", {
+								Size = UDim2.new(1, -90, 1, 0),
+								Position = UDim2.fromOffset(62, 0),
+								BackgroundTransparency = 1,
+								Text = tostring(q.name),
+								Font = isSel and Enum.Font.GothamBold or Enum.Font.GothamMedium,
+								TextSize = 11,
+								TextColor3 = isSel and Theme.SilverBright or Theme.TextPrimary,
+								TextXAlignment = Enum.TextXAlignment.Left,
+								TextTruncate = Enum.TextTruncate.AtEnd,
+								Parent = qRow,
+							})
+
+							local chk = Create("Frame", {
+								Size = UDim2.fromOffset(16, 16),
+								Position = UDim2.new(1, -24, 0.5, -8),
+								BackgroundColor3 = isSel and Theme.Accent or Theme.ToggleOff,
+								BorderSizePixel = 0,
+								Parent = qRow,
+							}, { Create("UICorner", { CornerRadius = UDim.new(0, 4) }) })
+
+							if isSel then
+								Create("ImageLabel", {
+									Size = UDim2.fromOffset(11, 11),
+									AnchorPoint = Vector2.new(0.5, 0.5),
+									Position = UDim2.fromScale(0.5, 0.5),
+									BackgroundTransparency = 1,
+									Image = Icons.Check,
+									ImageColor3 = Theme.SilverBright,
+									Parent = chk,
+								})
+							end
+
+							AttachTapBounce(qRow, qStroke, function()
+								return isSel and Theme.Accent or Theme.BorderMain
+							end)
+							qRow.MouseButton1Click:Connect(function()
+								if onToggleQuest then onToggleQuest(q.name) end
+							end)
+						end
+					end
+				end
+
+				if shownIslands == 0 then
+					Create("Frame", {
+						Size = UDim2.new(1, 0, 0, 46),
+						BackgroundColor3 = Theme.AccentDeep,
+						BorderSizePixel = 0,
+						Parent = listHolder,
+					}, {
+						Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+						Create("UIStroke", { Color = Theme.Accent, Thickness = 1 }),
+						Create("TextLabel", {
+							Size = UDim2.fromScale(1, 1),
+							BackgroundTransparency = 1,
+							Text = "🎉 Đã hoàn thành toàn bộ 40/40 nhiệm vụ Secret!",
+							Font = Enum.Font.GothamBold,
+							TextSize = 12,
+							TextColor3 = Theme.SilverBright,
+						}),
+					})
+				end
+			end
+
+			return {
+				UpdateGroups = function(_, groups)
+					Render(groups)
+				end,
+				ForceRefresh = function(_, groups)
+					lastFingerprint = ""
+					Render(groups)
+				end,
+			}
+		end
+
 		function Section:CreateStatusPill(opts)
 			opts = opts or {}
 			local text = tostring(opts.Text or "Ready")
@@ -3126,7 +3473,13 @@ function Library:CreateWindow(config)
 
 			-- Sub-Page: 2-Column UIGridLayout (CellSize 0.485 x 38) for controls
 			-- Multi-line status/tracker cards automatically switch to clean vertical list
-			local isTallStatusSection = (title == "Auto Secret Status" or title == "Secret Events & Spawn Tracker")
+			local isTallStatusSection = (
+				title == "Auto Secret Status"
+				or title == "Secret Events & Spawn Tracker"
+				or title == "Bảng Điều Khiển"
+				or title == "Chọn Thủ Công"
+				or title == "Theo Dõi Sự Kiện"
+			)
 			local subLayout = isTallStatusSection
 				and Create("UIListLayout", {
 					SortOrder = Enum.SortOrder.LayoutOrder,

@@ -9540,6 +9540,120 @@ function SecretAPI.GetQuestNames()
     return names
 end
 
+function SecretAPI.GetIslandQuestGroups()
+    local progress = GetHiddenProgress()
+    local selectedSet = {}
+    local manualList = Settings["Manual Secret Quests"]
+    if type(manualList) == "table" then
+        for _, qName in ipairs(manualList) do
+            selectedSet[qName] = true
+        end
+    end
+
+    local groups = {}
+    local byIsland = {}
+
+    for _, row in ipairs(QuestRows) do
+        local isl = tostring(row.island or "Other")
+        local grp = byIsland[isl]
+        if not grp then
+            grp = {
+                island = isl,
+                totalCount = 0,
+                doneCount = 0,
+                quests = {},
+            }
+            byIsland[isl] = grp
+            groups[#groups + 1] = grp
+        end
+        local done = isQuestComplete(row, progress) == true
+        grp.totalCount += 1
+        if done then
+            grp.doneCount += 1
+        end
+        grp.quests[#grp.quests + 1] = {
+            name = row.name,
+            starIndex = grp.totalCount,
+            completed = done,
+            selected = (not done) and (selectedSet[row.name] == true) or false,
+        }
+    end
+    return groups
+end
+
+function SecretAPI.ToggleQuest(questName)
+    if type(questName) ~= "string" or questName == "" then return false, 0 end
+    toggleQuestSelection(questName)
+    local manualList = Settings["Manual Secret Quests"]
+    local isNowSelected = false
+    local count = 0
+    if type(manualList) == "table" then
+        count = #manualList
+        for _, n in ipairs(manualList) do
+            if n == questName then
+                isNowSelected = true
+                break
+            end
+        end
+    end
+    return isNowSelected, count
+end
+
+function SecretAPI.SelectIslandQuests(islandName, shouldSelect)
+    local progress = GetHiddenProgress()
+    local currentOrder = {}
+    local currentSet = {}
+    local manualList = Settings["Manual Secret Quests"]
+    if type(manualList) == "table" then
+        for _, n in ipairs(manualList) do
+            currentOrder[#currentOrder + 1] = n
+            currentSet[n] = true
+        end
+    end
+
+    local islandIncomplete = {}
+    for _, row in ipairs(QuestRows) do
+        if tostring(row.island or "Other") == tostring(islandName) and not isQuestComplete(row, progress) then
+            islandIncomplete[#islandIncomplete + 1] = row.name
+        end
+    end
+
+    if shouldSelect == nil then
+        -- Auto-toggle: if all incomplete quests of this island are already selected, deselect them; else select all
+        local allSel = (#islandIncomplete > 0)
+        for _, n in ipairs(islandIncomplete) do
+            if not currentSet[n] then
+                allSel = false
+                break
+            end
+        end
+        shouldSelect = not allSel
+    end
+
+    local newOrder = {}
+    if shouldSelect then
+        for _, n in ipairs(currentOrder) do
+            newOrder[#newOrder + 1] = n
+        end
+        for _, n in ipairs(islandIncomplete) do
+            if not currentSet[n] then
+                newOrder[#newOrder + 1] = n
+            end
+        end
+    else
+        local removeSet = {}
+        for _, n in ipairs(islandIncomplete) do removeSet[n] = true end
+        for _, n in ipairs(currentOrder) do
+            if not removeSet[n] then
+                newOrder[#newOrder + 1] = n
+            end
+        end
+    end
+
+    applyManualSelection(newOrder)
+    return shouldSelect, #newOrder
+end
+
 function SecretAPI.ApplyManualSelection(selectedMapOrList)
     local order = {}
     if type(selectedMapOrList) == "table" then
@@ -9560,9 +9674,12 @@ function SecretAPI.ApplyManualSelection(selectedMapOrList)
 end
 
 function SecretAPI.SelectAllQuests()
+    local progress = GetHiddenProgress()
     local all = {}
     for _, row in ipairs(QuestRows) do
-        all[#all + 1] = row.name
+        if not isQuestComplete(row, progress) then
+            all[#all + 1] = row.name
+        end
     end
     applyManualSelection(all)
     return #all

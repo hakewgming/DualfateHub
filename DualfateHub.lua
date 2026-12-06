@@ -2485,31 +2485,24 @@ local t15 = {
 lib.ToggleUI()
 
 do
-	local secretStatusBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Status")
-	local secretControlBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Control")
-	local secretSettingsBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Settings")
-	local secretTrackerBox = t15.AutoSecret:AddLeftGroupbox("Secret Events & Spawn Tracker")
+	local secretDashBox = t15.AutoSecret:AddLeftGroupbox("Bảng Điều Khiển")
+	local secretManualBox = t15.AutoSecret:AddLeftGroupbox("Chọn Thủ Công")
+	local secretSettingsBox = t15.AutoSecret:AddLeftGroupbox("Cài Đặt")
+	local secretTrackerBox = t15.AutoSecret:AddLeftGroupbox("Theo Dõi Sự Kiện")
 
-	local progressBar = secretStatusBox:CreateProgressBar({
-		Text = "Progress: 00 / 40 (0%)",
-		Badge = "Queue: 0",
+	-- 1. BẢNG ĐIỀU KHIỂN (Trạng thái + Nút bật/tắt chính ngay trên cùng)
+	local progressBar = secretDashBox:CreateProgressBar({
+		Text = "Tiến độ: 00 / 40 (0%)",
+		Badge = "Tự động",
 		Ratio = 0
 	})
-	local seaPill = secretStatusBox:CreateStatusPill({
-		Text = "Checking Sea..."
+	local seaPill = secretDashBox:CreateStatusPill({
+		Text = "Đang kiểm tra Sea..."
 	})
-	local lblCurrent = secretStatusBox:AddLabel("Quest: Standby")
-	local lblStep = secretStatusBox:AddLabel("Step: Idle | Status: Ready")
-	local errorAlert = secretStatusBox:CreateAlertBox({ Text = "" })
+	local lblCurrent = secretDashBox:AddLabel("Nhiệm vụ: Đang chờ")
+	local lblStep = secretDashBox:AddLabel("Bước: Chờ lệnh | Trạng thái: Sẵn sàng")
+	local errorAlert = secretDashBox:CreateAlertBox({ Text = "" })
 	local secretMiniHUD = v237.CreateMiniHUD and v237:CreateMiniHUD({ Title = "Auto Secret" }) or nil
-
-	local trackerPill = secretTrackerBox:CreateStatusPill({
-		Text = "Scanning Boss :00 & Red Chat..."
-	})
-	local lblBossHint = secretTrackerBox:AddLabel("Boss :00: Loading...")
-	local lblRedChat = secretTrackerBox:AddLabel("Red Chat: Scanning...")
-	local lblBossList = secretTrackerBox:AddLabel("Timed Boss: Loading...")
-	local lblRandomList = secretTrackerBox:AddLabel("Random & Spawn: Loading...")
 
 	local secretAPI = nil
 	local function getSecretAPI()
@@ -2526,19 +2519,19 @@ do
 		return nil
 	end
 
-	local autoSecretToggle = secretControlBox:AddToggle("Auto_Secret_Quest", {
-		Text = "Auto Secret Quest (40/40 Sea 1)",
+	local autoSecretToggle = secretDashBox:AddToggle("Auto_Secret_Quest", {
+		Text = "Bật Auto Secret (40/40 Sea 1)",
 		Default = false,
 		Callback = function(state)
 			local api = getSecretAPI()
 			if not api then
-				errorAlert:SetError("Failed to load autosecret.luau module")
+				errorAlert:SetError("Không thể tải module autosecret.luau")
 				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
 				return
 			end
 			local ok = api.SetEnabled(state)
 			if state and not ok then
-				errorAlert:SetError("Auto Secret Quest is available in First Sea only")
+				errorAlert:SetError("Auto Secret chỉ hoạt động ở Sea 1")
 				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
 			else
 				errorAlert:Clear()
@@ -2549,8 +2542,8 @@ do
 		end
 	})
 
-	secretControlBox:AddDropdown("Secret_Select_Weapon", {
-		Text = "Secret Weapon",
+	secretDashBox:AddDropdown("Secret_Select_Weapon", {
+		Text = "Vũ Khí Chiến Đấu",
 		Values = { "Melee", "Sword" },
 		Default = "Melee",
 		Callback = function(val)
@@ -2561,8 +2554,8 @@ do
 		end
 	})
 
-	secretControlBox:AddDropdown("Secret_Select_Team", {
-		Text = "Secret Team",
+	secretDashBox:AddDropdown("Secret_Select_Team", {
+		Text = "Chọn Phe",
 		Values = { "Marines", "Pirates" },
 		Default = "Marines",
 		Callback = function(val)
@@ -2573,60 +2566,81 @@ do
 		end
 	})
 
-	local secretQueueDropdown = secretControlBox:AddDropdown("Secret_Manual_Queue", {
-		Text = "Manual Quest Queue",
-		Values = { "Loading quests..." },
-		Multi = true,
-		Default = {},
-		Callback = function(selectedMap)
-			local api = secretAPI
-			if api then
-				api.ApplyManualSelection(selectedMap)
+	-- 2. CHỌN THỦ CÔNG (Phân chia theo Đảo 3 Sao / 3 Nhiệm Vụ • Tự động ẩn nhiệm vụ đã hoàn thành)
+	local islandQuestPicker = nil
+	local function refreshIslandPicker()
+		local api = secretAPI
+		if api and islandQuestPicker and api.GetIslandQuestGroups then
+			local ok, groups = pcall(api.GetIslandQuestGroups)
+			if ok and type(groups) == "table" then
+				islandQuestPicker:UpdateGroups(groups)
 			end
 		end
-	})
+	end
 
-	secretControlBox:AddButton({
-		Text = "Select All Quests",
-		Func = function()
-			local api = getSecretAPI()
-			if api then
-				local count = api.SelectAllQuests()
-				lib:Notify({
-					Title = "Auto Secret",
-					Description = "Queued all " .. tostring(count) .. " secret quests",
-					Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
-					Duration = 3
-				})
-			end
-		end
-	})
+	if secretManualBox.CreateIslandQuestPicker then
+		islandQuestPicker = secretManualBox:CreateIslandQuestPicker({
+			OnToggleQuest = function(questName)
+				local api = getSecretAPI()
+				if api and api.ToggleQuest then
+					local isSel, count = api.ToggleQuest(questName)
+					refreshIslandPicker()
+					lib:Notify({
+						Title = questName,
+						Description = isSel and ("Đã thêm vào hàng đợi (" .. tostring(count) .. " nhiệm vụ)") or ("Đã bỏ chọn (" .. tostring(count) .. " còn lại)"),
+						Duration = 2.0
+					})
+				end
+			end,
+			OnToggleIsland = function(islandName, shouldSelect)
+				local api = getSecretAPI()
+				if api and api.SelectIslandQuests then
+					local sel, count = api.SelectIslandQuests(islandName, shouldSelect)
+					refreshIslandPicker()
+					lib:Notify({
+						Title = islandName,
+						Description = sel and ("Đã chọn hết nhiệm vụ chưa xong (" .. tostring(count) .. " trong hàng đợi)") or ("Đã bỏ chọn đảo này (" .. tostring(count) .. " còn lại)"),
+						Duration = 2.2
+					})
+				end
+			end,
+			OnSelectAll = function()
+				local api = getSecretAPI()
+				if api then
+					local count = api.SelectAllQuests()
+					refreshIslandPicker()
+					lib:Notify({
+						Title = "Auto Secret",
+						Description = "Đã chọn tất cả " .. tostring(count) .. " nhiệm vụ chưa hoàn thành",
+						Duration = 2.5
+					})
+				end
+			end,
+			OnClearAll = function()
+				local api = getSecretAPI()
+				if api then
+					api.ClearQueue()
+					refreshIslandPicker()
+					lib:Notify({
+						Title = "Auto Secret",
+						Description = "Đã xoá hàng đợi — Chuyển sang chế độ Chạy Tự Động",
+						Duration = 2.5
+					})
+				end
+			end,
+		})
+	end
 
-	secretControlBox:AddButton({
-		Text = "Clear Queue (Auto Mode)",
-		Func = function()
-			local api = getSecretAPI()
-			if api then
-				api.ClearQueue()
-				lib:Notify({
-					Title = "Auto Secret",
-					Description = "Cleared queue — Auto progression mode active",
-					Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
-					Duration = 3
-				})
-			end
-		end
-	})
-
+	-- 3. CÀI ĐẶT (Lưới 2 cột gọn gàng)
 	secretSettingsBox:AddToggle("Secret_Portal_C", {
-		Text = "Use Portal Fruit Teleport",
+		Text = "Dịch Chuyển Portal C",
 		Default = false,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Use Portal Fruit Teleport", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Auto_Buy_Boat", {
-		Text = "Auto Buy Boat Travel",
+		Text = "Mua Thuyền Bay Nhanh",
 		Default = false,
 		Callback = function(v)
 			getgenv().AutoBuyBoatTravel = v
@@ -2635,89 +2649,96 @@ do
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Step_Notify", {
-		Text = "Step Notifications",
+		Text = "Thông Báo Từng Bước",
 		Default = true,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Step Notifications", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Allow_Auto_Hop", {
-		Text = "Allow Auto Server Hop",
+		Text = "Cho Phép Tự Đổi Server",
 		Default = false,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Allow Auto Server Hop", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Dead_Hour_Hop", {
-		Text = "Dead-Hour Server Hop",
+		Text = "Đổi Server Giờ Chết",
 		Default = true,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Hidden Hop Dead Hour", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Anti_AFK", {
-		Text = "Secret Anti-AFK",
+		Text = "Chống AFK",
 		Default = true,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Anti AFK", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Auto_Buso", {
-		Text = "Secret Auto Buso Haki",
+		Text = "Tự Bật Haki Vũ Trang",
 		Default = true,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Auto Turn On Buso", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Auto_Observation", {
-		Text = "Secret Auto Observation",
+		Text = "Tự Bật Haki Quan Sát",
 		Default = true,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Auto Turn On Observation", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Auto_V3", {
-		Text = "Secret Auto Race V3",
+		Text = "Tự Bật Tộc V3",
 		Default = true,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Auto Turn On V3", v) end
 		end
 	})
 	secretSettingsBox:AddToggle("Secret_Auto_V4", {
-		Text = "Secret Auto Race V4",
+		Text = "Tự Bật Tộc V4",
 		Default = true,
 		Callback = function(v)
 			if secretAPI then secretAPI.SetSetting("Auto Turn On V4", v) end
 		end
 	})
 
+	-- 4. THEO DÕI SỰ KIỆN & BOSS :00
+	local trackerPill = secretTrackerBox:CreateStatusPill({
+		Text = "Đang quét Boss :00 & Chat Đỏ..."
+	})
+	local lblBossHint = secretTrackerBox:AddLabel("Boss :00: Đang tải...")
+	local lblRedChat = secretTrackerBox:AddLabel("Chat Đỏ: Đang quét...")
+	local lblBossList = secretTrackerBox:AddLabel("Boss Theo Giờ: Đang tải...")
+	local lblRandomList = secretTrackerBox:AddLabel("Sự Kiện Ngẫu Nhiên: Đang tải...")
+
 	task.spawn(function()
 		local api = getSecretAPI()
 		if not api then
-			errorAlert:SetError("Failed to load autosecret.luau")
+			errorAlert:SetError("Không thể tải module autosecret.luau")
 			return
 		end
-		pcall(function()
-			local names = api.GetQuestNames()
-			if type(names) == "table" and #names > 0 then
-				secretQueueDropdown:SetValues(names)
-			end
-		end)
+		refreshIslandPicker()
 		while task.wait(1.25) do
 			pcall(function()
 				local st = api.GetStatus()
+				local modeBadge = (st.queueCount and st.queueCount > 0)
+					and ("Thủ công: " .. tostring(st.queueCount))
+					or "Tự động"
 				progressBar:SetProgress(
 					st.progress,
 					st.total,
-					string.format("Progress: %02d / %d (%d%%)", st.progress, st.total, st.percent),
-					"Queue: " .. tostring(st.queueCount)
+					string.format("Tiến độ: %02d / %d (%d%%)", st.progress, st.total, st.percent),
+					modeBadge
 				)
 				if st.inSea1 then
-					seaPill:SetStatus("First Sea Ready", "success")
+					seaPill:SetStatus("Sẵn sàng Sea 1", "success")
 				else
-					seaPill:SetStatus("First Sea Only", "warning")
+					seaPill:SetStatus("Chỉ hỗ trợ Sea 1", "warning")
 				end
-				lblCurrent:SetText("Quest: " .. st.current)
+				lblCurrent:SetText("Nhiệm vụ: " .. tostring(st.current))
 				if secretMiniHUD then
 					secretMiniHUD:SetVisible(st.running == true)
 					if st.running then
@@ -2725,12 +2746,13 @@ do
 					end
 				end
 				if string.find(st.status, "ERROR:", 1, true) then
-					lblStep:SetText("Step: " .. st.step)
+					lblStep:SetText("Bước: " .. tostring(st.step))
 					errorAlert:SetError(st.status)
 				else
-					lblStep:SetText("Step: " .. st.step .. " | Status: " .. st.status)
+					lblStep:SetText("Bước: " .. tostring(st.step) .. " | Trạng thái: " .. tostring(st.status))
 					errorAlert:Clear()
 				end
+				refreshIslandPicker()
 				if api.GetEventTracker then
 					local tr = api.GetEventTracker()
 					if tr then
