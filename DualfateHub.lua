@@ -6796,6 +6796,32 @@ end
 GRP_Settings_Settings_Configure = t15.Settings:AddLeftGroupbox("Settings / Configure")
 
 do
+	local initLangChoice = (lib.GetLanguage and lib:GetLanguage() == "en") and "English" or "Tiếng Việt (Gen Z)"
+	GRP_Settings_Settings_Configure:AddDropdown("Select_Language", {
+		Text = "Language",
+		Values = {
+			"Tiếng Việt (Gen Z)",
+			"English"
+		},
+		Default = initLangChoice,
+		Callback = function(choice)
+			if lib.SetLanguage then
+				local targetLang = (choice == "English") and "en" or "vi"
+				if lib:GetLanguage() ~= targetLang then
+					lib:SetLanguage(targetLang)
+					lib:Notify({
+						Title = "Dualfate Hub",
+						Description = targetLang == "vi" and "Đã chuyển sang Tiếng Việt (Gen Z)!" or "Switched language to English!",
+						Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
+						Duration = 3
+					})
+				end
+			end
+		end
+	})
+end
+
+do
 	Initialize = GRP_Settings_Settings_Configure:AddToggle("Fast_Attack", {
 		Text = "Fast Attack",
 		Default = true,

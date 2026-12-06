@@ -13,6 +13,85 @@ Library.__index = Library
 
 local DEFAULT_LOGO_URL = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png"
 local LOGO_CACHE_FILE = "DualfateHub_logo_v1.png"
+local LOCALES_URL = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/locales.luau"
+local LANG_CACHE_FILE = "DualfateHub_lang.txt"
+
+local Locales = nil
+pcall(function()
+	Locales = loadstring(game:HttpGet(LOCALES_URL))()
+end)
+
+local currentLang = "vi"
+pcall(function()
+	if type(isfile) == "function" and type(readfile) == "function" and isfile(LANG_CACHE_FILE) then
+		local saved = readfile(LANG_CACHE_FILE)
+		if saved == "en" or saved == "vi" then
+			currentLang = saved
+		end
+	end
+end)
+
+local i18nBindings = {}
+local i18nCallbacks = {}
+
+local function T(text)
+	if Locales and type(Locales.Translate) == "function" then
+		return Locales.Translate(text, currentLang)
+	end
+	return text
+end
+
+local function BindText(inst, key, transform)
+	if not inst then
+		return
+	end
+	local k = tostring(key or "")
+	local function apply()
+		local translated = T(k)
+		inst.Text = transform and transform(translated) or translated
+	end
+	apply()
+	table.insert(i18nBindings, { inst = inst, apply = apply })
+end
+
+local function BindPlaceholder(inst, key)
+	if not inst then
+		return
+	end
+	local k = tostring(key or "")
+	local function apply()
+		inst.PlaceholderText = T(k)
+	end
+	apply()
+	table.insert(i18nBindings, { inst = inst, apply = apply })
+end
+
+function Library:GetLanguage()
+	return currentLang
+end
+
+function Library:SetLanguage(lang)
+	if lang ~= "vi" and lang ~= "en" then
+		return
+	end
+	currentLang = lang
+	pcall(function()
+		if type(writefile) == "function" then
+			writefile(LANG_CACHE_FILE, lang)
+		end
+	end)
+	for i = #i18nBindings, 1, -1 do
+		local b = i18nBindings[i]
+		if b.inst and b.inst.Parent then
+			pcall(b.apply)
+		else
+			table.remove(i18nBindings, i)
+		end
+	end
+	for _, fn in ipairs(i18nCallbacks) do
+		pcall(fn, lang)
+	end
+end
 
 local Theme = {
 	BgBase = Color3.fromRGB(6, 11, 9),
@@ -333,7 +412,7 @@ function Library:Notify(opts)
 		Size = UDim2.new(1, -66, 0, 20),
 		Position = UDim2.new(0, 60, 0, 11),
 		BackgroundTransparency = 1,
-		Text = tostring(title),
+		Text = T(tostring(title)),
 		Font = Enum.Font.GothamBold,
 		TextSize = 14,
 		TextColor3 = Theme.AccentBright,
@@ -346,7 +425,7 @@ function Library:Notify(opts)
 		Size = UDim2.new(1, -66, 0, 28),
 		Position = UDim2.new(0, 60, 0, 31),
 		BackgroundTransparency = 1,
-		Text = tostring(desc),
+		Text = T(tostring(desc)),
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
 		TextColor3 = Theme.TextSecondary,
@@ -546,15 +625,19 @@ function Library:CreateWindow(config)
 		}, {
 			Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
 		}),
-		Create("TextLabel", {
-			Size = UDim2.new(0, 190, 1, 0),
-			BackgroundTransparency = 1,
-			Text = windowSubtitle,
-			Font = Enum.Font.GothamMedium,
-			TextSize = 11,
-			TextColor3 = Theme.TextSecondary,
-			TextXAlignment = Enum.TextXAlignment.Left,
-		}),
+		(function()
+			local subLbl = Create("TextLabel", {
+				Size = UDim2.new(0, 190, 1, 0),
+				BackgroundTransparency = 1,
+				Text = windowSubtitle,
+				Font = Enum.Font.GothamMedium,
+				TextSize = 11,
+				TextColor3 = Theme.TextSecondary,
+				TextXAlignment = Enum.TextXAlignment.Left,
+			})
+			BindText(subLbl, windowSubtitle)
+			return subLbl
+		end)(),
 	})
 
 	-- Search Box in Header
@@ -589,7 +672,7 @@ function Library:CreateWindow(config)
 		Position = UDim2.fromOffset(26, 0),
 		BackgroundTransparency = 1,
 		Text = "",
-		PlaceholderText = "Search features...",
+		PlaceholderText = T("Search features..."),
 		PlaceholderColor3 = Theme.TextMuted,
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
@@ -598,6 +681,7 @@ function Library:CreateWindow(config)
 		ClearTextOnFocus = false,
 		Parent = searchFrame,
 	})
+	BindPlaceholder(searchInput, "Search features...")
 
 	-- Minimize / Hide buttons
 	local isMinimized = false
@@ -817,7 +901,7 @@ function Library:CreateWindow(config)
 		Parent = profileCard,
 	})
 
-	Create("TextLabel", {
+	local memberLbl = Create("TextLabel", {
 		Size = UDim2.new(1, -42, 0, 14),
 		Position = UDim2.new(0, 38, 0, 21),
 		BackgroundTransparency = 1,
@@ -828,6 +912,7 @@ function Library:CreateWindow(config)
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = profileCard,
 	})
+	BindText(memberLbl, "Dualfate Member")
 
 	-- Content Container
 	local contentArea = Create("Frame", {
@@ -885,10 +970,14 @@ function Library:CreateWindow(config)
 					item.Frame.Visible = true
 				end
 			else
-				local gbMatch = string.find(string.lower(gb._title), query, 1, true) ~= nil
+				local gbMatch = (string.find(string.lower(gb._title), query, 1, true) ~= nil)
+					or (string.find(string.lower(T(gb._title)), query, 1, true) ~= nil)
 				local anyVisible = false
 				for _, item in ipairs(gb._items) do
-					local match = gbMatch or (string.find(string.lower(item.SearchText or ""), query, 1, true) ~= nil)
+					local st = item.SearchText or ""
+					local match = gbMatch
+						or (string.find(string.lower(st), query, 1, true) ~= nil)
+						or (string.find(string.lower(T(st)), query, 1, true) ~= nil)
 					item.Frame.Visible = match
 					if match then
 						anyVisible = true
@@ -924,9 +1013,14 @@ function Library:CreateWindow(config)
 			})
 		end
 		activeTab = tabObj
-		pageTitleLabel.Text = tabObj._name
+		pageTitleLabel.Text = T(tabObj._name)
 		ApplySearchFilter()
 	end
+	table.insert(i18nCallbacks, function()
+		if activeTab then
+			pageTitleLabel.Text = T(activeTab._name)
+		end
+	end)
 
 	function Window:AddTab(tabName)
 		tabName = tostring(tabName or "Tab")
@@ -980,6 +1074,7 @@ function Library:CreateWindow(config)
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Parent = tabBtn,
 		})
+		BindText(nameLabel, tabName)
 
 		local page = Create("ScrollingFrame", {
 			Name = "Page_" .. tabName,
@@ -1124,17 +1219,21 @@ function Library:CreateWindow(config)
 				}, {
 					Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
 				}),
-				Create("TextLabel", {
-					Size = UDim2.new(1, -28, 1, 0),
-					Position = UDim2.fromOffset(22, 0),
-					BackgroundTransparency = 1,
-					Text = title,
-					Font = Enum.Font.GothamBold,
-					TextSize = 12,
-					TextColor3 = Theme.AccentBright,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-				}),
+				(function()
+					local cTitle = Create("TextLabel", {
+						Size = UDim2.new(1, -28, 1, 0),
+						Position = UDim2.fromOffset(22, 0),
+						BackgroundTransparency = 1,
+						Text = title,
+						Font = Enum.Font.GothamBold,
+						TextSize = 12,
+						TextColor3 = Theme.AccentBright,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+					})
+					BindText(cTitle, title)
+					return cTitle
+				end)(),
 				Create("Frame", {
 					Size = UDim2.new(1, -16, 0, 1),
 					Position = UDim2.new(0, 8, 1, -1),
@@ -1219,9 +1318,10 @@ function Library:CreateWindow(config)
 
 				RegisterItem(row, text)
 
+				BindText(lbl, text)
 				local obj = {}
 				function obj:SetText(newText)
-					lbl.Text = tostring(newText or "")
+					lbl.Text = T(tostring(newText or ""))
 				end
 				return obj
 			end
@@ -1263,6 +1363,7 @@ function Library:CreateWindow(config)
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = row,
 				})
+				BindText(textLabel, labelText)
 
 				local switchTrack = Create("Frame", {
 					Size = UDim2.fromOffset(36, 18),
@@ -1369,6 +1470,7 @@ function Library:CreateWindow(config)
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = btn,
 				})
+				BindText(lbl, labelText)
 
 				Create("TextLabel", {
 					Size = UDim2.fromOffset(20, 30),
@@ -1432,7 +1534,7 @@ function Library:CreateWindow(config)
 					Create("UIStroke", { Color = Theme.BorderSoft, Thickness = 1, Transparency = 0.3 }),
 				})
 
-				Create("TextLabel", {
+				local sliderLbl = Create("TextLabel", {
 					Size = UDim2.new(1, -66, 0, 20),
 					Position = UDim2.fromOffset(10, 4),
 					BackgroundTransparency = 1,
@@ -1444,6 +1546,7 @@ function Library:CreateWindow(config)
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = container,
 				})
+				BindText(sliderLbl, labelText)
 
 				local valBadge = Create("TextLabel", {
 					Size = UDim2.fromOffset(48, 18),
@@ -1568,7 +1671,7 @@ function Library:CreateWindow(config)
 					Create("UIStroke", { Color = Theme.BorderSoft, Thickness = 1, Transparency = 0.3 }),
 				})
 
-				Create("TextLabel", {
+				local inputLbl = Create("TextLabel", {
 					Size = UDim2.new(1, -20, 0, 18),
 					Position = UDim2.fromOffset(10, 4),
 					BackgroundTransparency = 1,
@@ -1579,6 +1682,7 @@ function Library:CreateWindow(config)
 					TextXAlignment = Enum.TextXAlignment.Left,
 					Parent = container,
 				})
+				BindText(inputLbl, labelText)
 
 				local boxWrap = Create("Frame", {
 					Size = UDim2.new(1, -16, 0, 24),
@@ -1677,11 +1781,11 @@ function Library:CreateWindow(config)
 							end
 						end
 						if #list == 0 then
-							return "None"
+							return T("None")
 						end
 						return table.concat(list, ", ")
 					else
-						return tostring(selected ~= nil and selected or "Select...")
+						return tostring(selected ~= nil and selected ~= "" and selected or T("Select..."))
 					end
 				end
 
@@ -1705,7 +1809,7 @@ function Library:CreateWindow(config)
 					Parent = wrapper,
 				})
 
-				Create("TextLabel", {
+				local dropLbl = Create("TextLabel", {
 					Size = UDim2.new(0.55, -10, 1, 0),
 					Position = UDim2.fromOffset(10, 0),
 					BackgroundTransparency = 1,
@@ -1717,6 +1821,7 @@ function Library:CreateWindow(config)
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = headerBtn,
 				})
+				BindText(dropLbl, labelText)
 
 				local valueLabel = Create("TextLabel", {
 					Size = UDim2.new(0.45, -24, 1, 0),
