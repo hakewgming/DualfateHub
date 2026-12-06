@@ -2342,10 +2342,17 @@ do
 	local secretControlBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Control")
 	local secretSettingsBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Settings")
 
-	local lblProgress = secretStatusBox:AddLabel("Progress: Loading module...")
-	local lblSea = secretStatusBox:AddLabel("Sea: Checking...")
+	local progressBar = secretStatusBox:CreateProgressBar({
+		Text = "Progress: 00 / 40 (0%)",
+		Badge = "Queue: 0",
+		Ratio = 0
+	})
+	local seaPill = secretStatusBox:CreateStatusPill({
+		Text = "Checking Sea..."
+	})
 	local lblCurrent = secretStatusBox:AddLabel("Quest: Standby")
 	local lblStep = secretStatusBox:AddLabel("Step: Idle | Status: Ready")
+	local errorAlert = secretStatusBox:CreateAlertBox({ Text = "" })
 
 	local secretAPI = nil
 	local function getSecretAPI()
@@ -2368,12 +2375,14 @@ do
 		Callback = function(state)
 			local api = getSecretAPI()
 			if not api then
-				lblStep:SetText("Error: Failed to load Auto Secret module")
+				errorAlert:SetError("Failed to load autosecret.luau module")
 				return
 			end
 			local ok = api.SetEnabled(state)
 			if state and not ok then
-				lblStep:SetText("Auto Secret Quest only works in First Sea!")
+				errorAlert:SetError("Auto Secret Quest is available in First Sea only")
+			else
+				errorAlert:Clear()
 			end
 		end
 	})
@@ -2500,7 +2509,7 @@ do
 	task.spawn(function()
 		local api = getSecretAPI()
 		if not api then
-			lblProgress:SetText("Progress: Failed to load autosecret.luau")
+			errorAlert:SetError("Failed to load autosecret.luau")
 			return
 		end
 		pcall(function()
@@ -2512,10 +2521,25 @@ do
 		while task.wait(1.25) do
 			pcall(function()
 				local st = api.GetStatus()
-				lblProgress:SetText(string.format("Progress: %02d / %d (%d%%) | Queue: %d", st.progress, st.total, st.percent, st.queueCount))
-				lblSea:SetText(st.inSea1 and "Sea: First Sea Ready ✅" or "Sea: First Sea Only ❌")
+				progressBar:SetProgress(
+					st.progress,
+					st.total,
+					string.format("Progress: %02d / %d (%d%%)", st.progress, st.total, st.percent),
+					"Queue: " .. tostring(st.queueCount)
+				)
+				if st.inSea1 then
+					seaPill:SetStatus("First Sea Ready", "success")
+				else
+					seaPill:SetStatus("First Sea Only", "warning")
+				end
 				lblCurrent:SetText("Quest: " .. st.current)
-				lblStep:SetText("Step: " .. st.step .. " | Status: " .. st.status)
+				if string.find(st.status, "ERROR:", 1, true) then
+					lblStep:SetText("Step: " .. st.step)
+					errorAlert:SetError(st.status)
+				else
+					lblStep:SetText("Step: " .. st.step .. " | Status: " .. st.status)
+					errorAlert:Clear()
+				end
 			end)
 		end
 	end)
