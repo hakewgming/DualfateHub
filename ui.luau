@@ -2372,6 +2372,137 @@ function Library:CreateWindow(config)
 	end
 	Window.AddTab = Window.CreateTab
 
+	-- ========================================================================
+	-- COMPACT FLOATING MINI PROGRESS HUD (PC & Mobile Safe Area, Draggable)
+	-- ========================================================================
+	function Window:CreateMiniHUD(opts)
+		opts = opts or {}
+		local hudTitle = tostring(opts.Title or "AUTO SECRET")
+
+		local topInset = GuiService:GetGuiInset().Y
+		local safeY = math.max(topInset, 46) + 8
+
+		local hud = Create("Frame", {
+			Name = "MiniProgressHUD",
+			Size = UDim2.fromOffset(256, 42),
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, safeY),
+			BackgroundColor3 = Theme.BgWindow,
+			BackgroundTransparency = 0.14,
+			BorderSizePixel = 0,
+			Visible = false,
+			ZIndex = 45,
+			Parent = screenGui,
+		}, {
+			Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
+			Create("UIStroke", {
+				Color = Theme.Accent,
+				Thickness = 1.2,
+				Transparency = 0.25,
+			}),
+		})
+
+		local hudScale = Create("UIScale", { Scale = 1, Parent = hud })
+		local function UpdateHudScale()
+			local cam = workspace.CurrentCamera
+			if not cam then
+				return
+			end
+			hudScale.Scale = (cam.ViewportSize.X < 760) and 0.85 or 1
+		end
+		UpdateHudScale()
+		if workspace.CurrentCamera then
+			TrackConn(workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(UpdateHudScale))
+		end
+
+		MakeDraggable(hud, hud)
+
+		Create("Frame", {
+			Size = UDim2.fromOffset(7, 7),
+			Position = UDim2.fromOffset(10, 11),
+			BackgroundColor3 = Theme.AccentBright,
+			BorderSizePixel = 0,
+			ZIndex = 46,
+			Parent = hud,
+		}, {
+			Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		})
+
+		local titleLbl = Create("TextLabel", {
+			Size = UDim2.new(1, -104, 0, 16),
+			Position = UDim2.fromOffset(22, 6),
+			BackgroundTransparency = 1,
+			Text = hudTitle,
+			Font = Enum.Font.GothamBold,
+			TextSize = 11,
+			TextColor3 = Theme.TextPrimary,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 46,
+			Parent = hud,
+		})
+
+		local pctLbl = Create("TextLabel", {
+			Size = UDim2.fromOffset(74, 16),
+			Position = UDim2.new(1, -82, 0, 6),
+			BackgroundTransparency = 1,
+			Text = "00/40 | 0%",
+			Font = Enum.Font.GothamBold,
+			TextSize = 10,
+			TextColor3 = Theme.AccentBright,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 46,
+			Parent = hud,
+		})
+
+		local track = Create("Frame", {
+			Size = UDim2.new(1, -20, 0, 6),
+			Position = UDim2.fromOffset(10, 28),
+			BackgroundColor3 = Theme.BgElement,
+			BorderSizePixel = 0,
+			ClipsDescendants = true,
+			ZIndex = 46,
+			Parent = hud,
+		}, {
+			Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		})
+
+		local fill = Create("Frame", {
+			Size = UDim2.fromScale(0, 1),
+			BackgroundColor3 = Theme.AccentBright,
+			BorderSizePixel = 0,
+			ZIndex = 47,
+			Parent = track,
+		}, {
+			Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			Create("UIGradient", {
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Theme.Accent),
+					ColorSequenceKeypoint.new(1, Theme.AccentBright),
+				}),
+			}),
+		})
+
+		local obj = {}
+		function obj:SetVisible(visible)
+			hud.Visible = visible == true
+		end
+		function obj:Update(current, maxVal, subtitleText)
+			local m = math.max(1, tonumber(maxVal) or 40)
+			local c = math.clamp(tonumber(current) or 0, 0, m)
+			local ratio = c / m
+			local pct = math.floor(ratio * 100 + 0.5)
+			pctLbl.Text = string.format("%02d/%d | %d%%", c, m, pct)
+			if subtitleText and subtitleText ~= "" then
+				titleLbl.Text = tostring(subtitleText)
+			else
+				titleLbl.Text = hudTitle
+			end
+			Tween(fill, 0.3, { Size = UDim2.fromScale(ratio, 1) })
+		end
+		return obj
+	end
+
 	return Window
 end
 

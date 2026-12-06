@@ -2353,6 +2353,7 @@ do
 	local lblCurrent = secretStatusBox:AddLabel("Quest: Standby")
 	local lblStep = secretStatusBox:AddLabel("Step: Idle | Status: Ready")
 	local errorAlert = secretStatusBox:CreateAlertBox({ Text = "" })
+	local secretMiniHUD = v237.CreateMiniHUD and v237:CreateMiniHUD({ Title = "Auto Secret" }) or nil
 
 	local secretAPI = nil
 	local function getSecretAPI()
@@ -2376,13 +2377,18 @@ do
 			local api = getSecretAPI()
 			if not api then
 				errorAlert:SetError("Failed to load autosecret.luau module")
+				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
 				return
 			end
 			local ok = api.SetEnabled(state)
 			if state and not ok then
 				errorAlert:SetError("Auto Secret Quest is available in First Sea only")
+				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
 			else
 				errorAlert:Clear()
+				if secretMiniHUD then
+					secretMiniHUD:SetVisible(state == true)
+				end
 			end
 		end
 	})
@@ -2533,6 +2539,12 @@ do
 					seaPill:SetStatus("First Sea Only", "warning")
 				end
 				lblCurrent:SetText("Quest: " .. st.current)
+				if secretMiniHUD then
+					secretMiniHUD:SetVisible(st.running == true)
+					if st.running then
+						secretMiniHUD:Update(st.progress, st.total, st.current)
+					end
+				end
 				if string.find(st.status, "ERROR:", 1, true) then
 					lblStep:SetText("Step: " .. st.step)
 					errorAlert:SetError(st.status)
