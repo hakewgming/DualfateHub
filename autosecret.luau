@@ -883,16 +883,10 @@ local function boatFastTravel(goal, rawDist)
         end
     end
 
-    Runtime.Status = "Boat Travel: Gliding across water to island"
+    Runtime.Status = "Boat Travel: Flying boat to destination"
     cancelTween()
     hrp.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
-    task.wait(0.25)
-
-    -- Keep boat strictly on the water surface (never lift boat into the air)
-    local waterY = seat.Position.Y
-    local targetFlat = Vector3.new(goal.Position.X, waterY, goal.Position.Z)
-    local boatSpeed = 320
-    local startT = tick()
+    task.wait(0.2)
 
     for _, p in ipairs(boat:GetDescendants()) do
         if p:IsA("BasePart") then
@@ -900,28 +894,50 @@ local function boatFastTravel(goal, rawDist)
         end
     end
 
+    local bv = Instance.new("BodyVelocity")
+    bv.Name = "DualfateBoatFlyBV"
+    bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+    bv.Velocity = Vector3.zero
+    bv.Parent = seat
+
+    local bg = Instance.new("BodyGyro")
+    bg.Name = "DualfateBoatFlyBG"
+    bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+    bg.P = 10000
+    bg.CFrame = seat.CFrame
+    bg.Parent = seat
+
+    local targetAir = Vector3.new(goal.Position.X, math.max(goal.Position.Y + 15, 65), goal.Position.Z)
+    local boatSpeed = 350
+    local startT = tick()
+
     while Settings["Auto Secret Quest"]
         and ((type(getgenv) == "function" and getgenv().AutoBuyBoatTravel == true) or Settings["Auto Buy Boat Travel"] == true)
         and boat and boat.Parent
         and seat and seat.Parent
         and hum and hum.Health > 0
         and tick() - startT < 35 do
-        local curPos = Vector3.new(seat.Position.X, waterY, seat.Position.Z)
-        local rem = (targetFlat - curPos).Magnitude
-        if rem <= 180 then
+        local curPos = seat.Position
+        local diff = targetAir - curPos
+        local rem = diff.Magnitude
+        if rem <= 60 then
             break
         end
-        local dir = (targetFlat - curPos).Unit
-        local step = math.min(rem, boatSpeed * 0.08)
-        local nextPos = curPos + dir * step
-        local nextCF = CFrame.new(nextPos, targetFlat)
+        local dir = diff.Unit
+        local step = math.min(rem, boatSpeed * 0.05)
+        local nextCF = CFrame.new(curPos + dir * step, targetAir)
         pcall(function()
+            bg.CFrame = nextCF
+            bv.Velocity = Vector3.zero
             boat:PivotTo(nextCF)
             seat.AssemblyLinearVelocity = Vector3.zero
             seat.AssemblyAngularVelocity = Vector3.zero
         end)
-        task.wait(0.08)
+        task.wait(0.05)
     end
+
+    pcall(function() bv:Destroy() end)
+    pcall(function() bg:Destroy() end)
 
     -- Stand up and delete the boat cleanly upon arrival
     if hum and hum.Sit then
@@ -934,7 +950,7 @@ local function boatFastTravel(goal, rawDist)
         end)
     end
     Runtime.BoatTravelCooldown = tick() + 4
-    return false -- Let ToTarget finish final ascent onto the island cleanly without the boat
+    return false -- Let ToTarget finish final positioning cleanly without the boat
 end
 
 ToTarget=function(goal,speed)

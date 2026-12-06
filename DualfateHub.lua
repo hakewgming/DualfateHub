@@ -1722,14 +1722,9 @@ do
 			end
 		end
 
-		-- Sit on boat and glide strictly on water surface (never lift boat into the sky)
+		-- Sit on boat and fly the boat smoothly in the air with anti-gravity forces
 		hrp.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
 		task.wait(0.2)
-
-		local waterY = seat.Position.Y
-		local targetFlat = Vector3.new(goalCF.Position.X, waterY, goalCF.Position.Z)
-		local boatSpeed = 320
-		local t0 = tick()
 
 		for _, p in ipairs(boat:GetDescendants()) do
 			if p:IsA("BasePart") then
@@ -1737,29 +1732,52 @@ do
 			end
 		end
 
+		local bv = Instance.new("BodyVelocity")
+		bv.Name = "DualfateBoatFlyBV"
+		bv.MaxForce = Vector3.new(9e9, 9e9, 9e9)
+		bv.Velocity = Vector3.zero
+		bv.Parent = seat
+
+		local bg = Instance.new("BodyGyro")
+		bg.Name = "DualfateBoatFlyBG"
+		bg.MaxTorque = Vector3.new(9e9, 9e9, 9e9)
+		bg.P = 10000
+		bg.CFrame = seat.CFrame
+		bg.Parent = seat
+
+		local targetAir = Vector3.new(goalCF.Position.X, math.max(goalCF.Position.Y + 15, 65), goalCF.Position.Z)
+		local boatSpeed = 350
+		local t0 = tick()
+
 		while getgenv().AutoBuyBoatTravel
 			and shouldTween
 			and boat and boat.Parent
 			and seat and seat.Parent
 			and hum and hum.Health > 0
 			and tick() - t0 < 35 do
-			local curPos = Vector3.new(seat.Position.X, waterY, seat.Position.Z)
-			local rem = (targetFlat - curPos).Magnitude
-			if rem <= 180 then
+			local curPos = seat.Position
+			local diff = targetAir - curPos
+			local rem = diff.Magnitude
+			if rem <= 60 then
 				break
 			end
-			local dir = (targetFlat - curPos).Unit
-			local step = math.min(rem, boatSpeed * 0.08)
-			local nextCF = CFrame.new(curPos + dir * step, targetFlat)
+			local dir = diff.Unit
+			local step = math.min(rem, boatSpeed * 0.05)
+			local nextCF = CFrame.new(curPos + dir * step, targetAir)
 			pcall(function()
+				bg.CFrame = nextCF
+				bv.Velocity = Vector3.zero
 				boat:PivotTo(nextCF)
 				seat.AssemblyLinearVelocity = Vector3.zero
 				seat.AssemblyAngularVelocity = Vector3.zero
 			end)
-			task.wait(0.08)
+			task.wait(0.05)
 		end
 
-		-- Stand up and delete boat on arrival before final island ascent
+		pcall(function() bv:Destroy() end)
+		pcall(function() bg:Destroy() end)
+
+		-- Stand up and delete boat on arrival
 		if hum and hum.Sit then
 			hum.Sit = false
 			task.wait(0.1)
