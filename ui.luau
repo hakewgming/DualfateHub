@@ -2384,7 +2384,7 @@ function Library:CreateWindow(config)
 
 		local hud = Create("Frame", {
 			Name = "MiniProgressHUD",
-			Size = UDim2.fromOffset(256, 42),
+			Size = UDim2.fromOffset(272, 56),
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, safeY),
 			BackgroundColor3 = Theme.BgWindow,
@@ -2419,7 +2419,7 @@ function Library:CreateWindow(config)
 
 		Create("Frame", {
 			Size = UDim2.fromOffset(7, 7),
-			Position = UDim2.fromOffset(10, 11),
+			Position = UDim2.fromOffset(10, 10),
 			BackgroundColor3 = Theme.AccentBright,
 			BorderSizePixel = 0,
 			ZIndex = 46,
@@ -2430,7 +2430,7 @@ function Library:CreateWindow(config)
 
 		local titleLbl = Create("TextLabel", {
 			Size = UDim2.new(1, -104, 0, 16),
-			Position = UDim2.fromOffset(22, 6),
+			Position = UDim2.fromOffset(22, 5),
 			BackgroundTransparency = 1,
 			Text = hudTitle,
 			Font = Enum.Font.GothamBold,
@@ -2444,7 +2444,7 @@ function Library:CreateWindow(config)
 
 		local pctLbl = Create("TextLabel", {
 			Size = UDim2.fromOffset(74, 16),
-			Position = UDim2.new(1, -82, 0, 6),
+			Position = UDim2.new(1, -82, 0, 5),
 			BackgroundTransparency = 1,
 			Text = "00/40 | 0%",
 			Font = Enum.Font.GothamBold,
@@ -2455,9 +2455,23 @@ function Library:CreateWindow(config)
 			Parent = hud,
 		})
 
+		local stepLbl = Create("TextLabel", {
+			Size = UDim2.new(1, -20, 0, 14),
+			Position = UDim2.fromOffset(10, 22),
+			BackgroundTransparency = 1,
+			Text = "Step: Ready",
+			Font = Enum.Font.GothamMedium,
+			TextSize = 10,
+			TextColor3 = Theme.TextSecondary,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			ZIndex = 46,
+			Parent = hud,
+		})
+
 		local track = Create("Frame", {
 			Size = UDim2.new(1, -20, 0, 6),
-			Position = UDim2.fromOffset(10, 28),
+			Position = UDim2.fromOffset(10, 41),
 			BackgroundColor3 = Theme.BgElement,
 			BorderSizePixel = 0,
 			ClipsDescendants = true,
@@ -2487,7 +2501,7 @@ function Library:CreateWindow(config)
 		function obj:SetVisible(visible)
 			hud.Visible = visible == true
 		end
-		function obj:Update(current, maxVal, subtitleText)
+		function obj:Update(current, maxVal, subtitleText, stepText)
 			local m = math.max(1, tonumber(maxVal) or 40)
 			local c = math.clamp(tonumber(current) or 0, 0, m)
 			local ratio = c / m
@@ -2497,6 +2511,9 @@ function Library:CreateWindow(config)
 				titleLbl.Text = tostring(subtitleText)
 			else
 				titleLbl.Text = hudTitle
+			end
+			if stepText and stepText ~= "" then
+				stepLbl.Text = "Step: " .. tostring(stepText)
 			end
 			Tween(fill, 0.3, { Size = UDim2.fromScale(ratio, 1) })
 		end

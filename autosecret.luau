@@ -65,6 +65,8 @@ local Settings = {
     ["Select Team"] = "Marines",
     ["Tween Speed"] = DEFAULT_TWEEN_SPEED,
     ["Use Portal Fruit Teleport"] = false,
+    ["Auto Buy Boat Travel"] = false,
+    ["Step Notifications"] = true,
     ["Allow Auto Server Hop"] = false,
     ["Hidden Hop Dead Hour"] = true,
     ["Select Bait"] = "Basic Bait",
@@ -787,6 +789,136 @@ local function startProxyTween(goal,speed)
     return true
 end
 
+-- [UPGRADED] Toggleable Auto Buy Boat near island for faster long-distance travel
+local function findMyNearbyBoat(maxDist)
+    local boatsFolder = workspace:FindFirstChild("Boats")
+    if not boatsFolder then return nil, nil end
+    local c = localPlayer.Character
+    local hrp = c and c:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil, nil end
+    local bestBoat, bestSeat, bestDist = nil, nil, maxDist or 600
+    for _, boat in ipairs(boatsFolder:GetChildren()) do
+        if boat:IsA("Model") then
+            local owner = boat:FindFirstChild("Owner")
+            local isMine = (owner and tostring(owner.Value) == localPlayer.Name) or not owner
+            local seat = boat:FindFirstChildWhichIsA("VehicleSeat", true)
+            if isMine and seat and (not seat.Occupant or seat.Occupant.Parent == c) then
+                local d = (seat.Position - hrp.Position).Magnitude
+                if d < bestDist then
+                    bestDist = d
+                    bestBoat = boat
+                    bestSeat = seat
+                end
+            end
+        end
+    end
+    return bestBoat, bestSeat
+end
+
+local function findNearestBoatDealer(maxDist)
+    local npcs = workspace:FindFirstChild("NPCs")
+    if not npcs then return nil end
+    local c = localPlayer.Character
+    local hrp = c and c:FindFirstChild("HumanoidRootPart")
+    if not hrp then return nil end
+    local bestNpc, bestDist = nil, maxDist or 550
+    for _, npc in ipairs(npcs:GetChildren()) do
+        if npc:IsA("Model") and string.find(string.lower(npc.Name), "boat dealer", 1, true) then
+            local pos = npc:GetPivot().Position
+            local d = (pos - hrp.Position).Magnitude
+            if d < bestDist then
+                bestDist = d
+                bestNpc = npc
+            end
+        end
+    end
+    return bestNpc
+end
+
+local function boatFastTravel(goal, rawDist)
+    if Settings["Auto Buy Boat Travel"] ~= true then
+        return false
+    end
+    if rawDist < 1200 or goal.Position.X > 30000 then
+        return false
+    end
+    if tick() < (Runtime.BoatTravelCooldown or 0) then
+        return false
+    end
+
+    local c, hrp, hum = getCharacter()
+    if not hrp or not hum or hum.Health <= 0 then
+        return false
+    end
+
+    local boat, seat = findMyNearbyBoat(500)
+    if not boat then
+        local dealer = findNearestBoatDealer(550)
+        if not dealer then
+            return false
+        end
+        Runtime.Status = "Boat Fast Travel: Buying boat near island"
+        local dealerPos = dealer:GetPivot().Position
+        if (hrp.Position - dealerPos).Magnitude > 14 then
+            startProxyTween(CFrame.new(dealerPos + Vector3.new(0, 3, 4)), DEFAULT_TWEEN_SPEED)
+            local t0 = tick()
+            while Settings["Auto Secret Quest"] and Settings["Auto Buy Boat Travel"] and tick() - t0 < 8 do
+                if (hrp.Position - dealerPos).Magnitude <= 16 then break end
+                task.wait(0.15)
+            end
+            cancelTween()
+        end
+        if not Settings["Auto Secret Quest"] or not Settings["Auto Buy Boat Travel"] then
+            return false
+        end
+        pcall(function()
+            CommF:InvokeServer("BuyBoat", "Dinghy")
+        end)
+        task.wait(0.6)
+        boat, seat = findMyNearbyBoat(600)
+        if not boat or not seat then
+            Runtime.BoatTravelCooldown = tick() + 12
+            return false
+        end
+    end
+
+    Runtime.Status = "Boat Fast Travel: Flying boat to destination"
+    cancelTween()
+    hrp.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+    task.wait(0.25)
+
+    local targetPos = Vector3.new(goal.Position.X, math.max(goal.Position.Y, 45), goal.Position.Z)
+    local boatSpeed = 320
+    local startT = tick()
+    while Settings["Auto Secret Quest"]
+        and Settings["Auto Buy Boat Travel"]
+        and boat and boat.Parent
+        and seat and seat.Parent
+        and hum and hum.Health > 0
+        and tick() - startT < 35 do
+        local curPos = seat.Position
+        local rem = (targetPos - curPos).Magnitude
+        if rem <= 180 then
+            break
+        end
+        local dir = (targetPos - curPos).Unit
+        local step = math.min(rem, boatSpeed * 0.08)
+        local nextCF = CFrame.new(curPos + dir * step, targetPos)
+        pcall(function()
+            boat:PivotTo(nextCF)
+            seat.AssemblyLinearVelocity = Vector3.zero
+            seat.AssemblyAngularVelocity = Vector3.zero
+        end)
+        task.wait(0.08)
+    end
+
+    if hum and hum.Sit then
+        hum.Sit = false
+    end
+    Runtime.BoatTravelCooldown = tick() + 4
+    return true
+end
+
 ToTarget=function(goal,speed)
     if typeof(goal)~="CFrame" then
         return false
@@ -809,6 +941,9 @@ ToTarget=function(goal,speed)
 
     local rawDist=(hrp.Position-goal.Position).Magnitude
     if portalFruitTravel(goal,rawDist) then
+        return true
+    end
+    if boatFastTravel(goal,rawDist) then
         return true
     end
 
@@ -1615,6 +1750,104 @@ end
         return false
     end
 
+    -- [UPGRADED] Click/advance visible Blox Fruits PlayerGui dialogue boxes (including narration "..." boxes)
+    local function AdvancePlayerGuiDialogue()
+        local pg = localPlayer and localPlayer:FindFirstChild("PlayerGui")
+        if not pg then return false end
+
+        local dialogueRoots = {}
+        local mainGui = pg:FindFirstChild("Main")
+        if mainGui then
+            local d1 = mainGui:FindFirstChild("Dialogue")
+            if d1 and d1:IsA("GuiObject") and d1.Visible then
+                table.insert(dialogueRoots, d1)
+            end
+        end
+        for _, child in ipairs(pg:GetChildren()) do
+            if child:IsA("ScreenGui") and child.Enabled then
+                local lname = child.Name:lower()
+                if lname:find("dialogue", 1, true) or lname:find("dialog", 1, true) then
+                    table.insert(dialogueRoots, child)
+                end
+            end
+        end
+
+        if #dialogueRoots == 0 then
+            return false
+        end
+
+        local function fireButton(btn)
+            local ok = false
+            if type(getconnections) == "function" then
+                for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
+                    if conn.Function then pcall(conn.Function); ok = true end
+                end
+                for _, conn in ipairs(getconnections(btn.Activated)) do
+                    if conn.Function then pcall(conn.Function); ok = true end
+                end
+            end
+            if not ok and type(firesignal) == "function" then
+                ok = pcall(firesignal, btn.MouseButton1Click) or pcall(firesignal, btn.Activated)
+            end
+            return ok
+        end
+
+        local bestOption, fallbackOption, clickBox = nil, nil, nil
+        for _, root in ipairs(dialogueRoots) do
+            for _, d in ipairs(root:GetDescendants()) do
+                if d:IsA("GuiButton") and d.Visible and d.AbsoluteSize.X > 10 and d.AbsoluteSize.Y > 10 then
+                    local txt = ""
+                    if d:IsA("TextButton") then
+                        txt = string.lower(d.Text or "")
+                    else
+                        local tl = d:FindFirstChildWhichIsA("TextLabel")
+                        if tl then txt = string.lower(tl.Text or "") end
+                    end
+                    local lname = string.lower(d.Name)
+                    if lname:find("cancel", 1, true) or txt == "nevermind" or txt == "cancel" or txt == "no" then
+                        -- skip cancel buttons unless nothing else exists
+                    else
+                        local matchedPrio = false
+                        for _, kw in ipairs(HiddenDialoguePriority or {}) do
+                            if txt ~= "" and txt:find(string.lower(kw), 1, true) then
+                                matchedPrio = true
+                                break
+                            end
+                        end
+                        if matchedPrio and not bestOption then
+                            bestOption = d
+                        elseif (lname:find("option", 1, true) or lname:find("continue", 1, true) or lname:find("next", 1, true) or txt == "continue" or txt == "next" or txt == "ok" or txt == "yes") and not fallbackOption then
+                            fallbackOption = d
+                        elseif not clickBox then
+                            clickBox = d
+                        end
+                    end
+                end
+            end
+        end
+
+        local chosen = bestOption or fallbackOption or clickBox
+        if chosen then
+            fireButton(chosen)
+            return true
+        end
+
+        -- Narration box with no GuiButton (e.g. "..." chest/story narration): tap center of visible dialogue frame
+        local box = dialogueRoots[1]
+        if box and box:IsA("GuiObject") and box.AbsoluteSize.X > 40 and box.AbsoluteSize.Y > 20 then
+            local cx = box.AbsolutePosition.X + box.AbsoluteSize.X * 0.5
+            local cy = box.AbsolutePosition.Y + box.AbsoluteSize.Y * 0.5 + 36
+            pcall(function()
+                VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
+                task.wait(0.03)
+                VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
+            end)
+            return true
+        end
+
+        return false
+    end
+
     AutoHiddenDialogue = function()
         if tick() < (HiddenEvent.talking or 0) then
             HiddenEvent.strayDialogue = nil
@@ -1625,26 +1858,38 @@ end
             HiddenEvent.strayDialogue = nil
             return
         end
-        local DialogueController = require(ReplicatedStorage.DialogueController)
-        local ok, result = pcall(DialogueController.getActiveDialogue)
-        local pageStack = DialogueController.Active and ok and result and result._pageStack and result._pageStack[#result._pageStack]
 
-        if pageStack then
-            pageStack = #(pageStack._options or {}) > 0
-        end
+        local okCtrl, DialogueController = pcall(require, ReplicatedStorage.DialogueController)
+        if okCtrl and DialogueController and DialogueController.Active then
+            local ok, result = pcall(DialogueController.getActiveDialogue)
+            local pageStack = ok and result and result._pageStack and result._pageStack[#result._pageStack]
+            local opts = pageStack and (pageStack._options or {}) or {}
 
-        if pageStack then
-            pageStack = tick() > (HiddenEvent.dialogueBusy or 0)
-        end
-
-        if pageStack then
-            HiddenEvent.strayDialogue = HiddenEvent.strayDialogue or tick()
-            local strayDialogue = HiddenEvent.strayDialogue
-
-            if tick() - strayDialogue > 1.5 then
+            if #opts == 0 then
+                -- Narration / typewriter page: advance immediately
+                pcall(DialogueController.advance)
+                pcall(AdvancePlayerGuiDialogue)
                 HiddenEvent.strayDialogue = nil
-                pcall(DialogueController.close)
+                return
             end
+
+            if tick() > (HiddenEvent.dialogueBusy or 0) then
+                -- Try first non-cancel option if dialogue stays open > 0.8s
+                HiddenEvent.strayDialogue = HiddenEvent.strayDialogue or tick()
+                local elapsed = tick() - HiddenEvent.strayDialogue
+                if elapsed > 0.8 and elapsed <= 1.6 then
+                    pcall(DialogueController.select, opts[1])
+                elseif elapsed > 1.6 then
+                    HiddenEvent.strayDialogue = nil
+                    pcall(DialogueController.close)
+                end
+            end
+            return
+        end
+
+        -- Fallback: even if DialogueController.Active is false, advance any visible PlayerGui narration dialogue
+        if AdvancePlayerGuiDialogue() then
+            HiddenEvent.strayDialogue = nil
         else
             HiddenEvent.strayDialogue = nil
         end
@@ -1654,7 +1899,7 @@ end
         while true do
             if Settings["Auto Secret Quest"] then
                 pcall(AutoHiddenDialogue)
-                task.wait(0.4)
+                task.wait(0.3)
             else
                 task.wait(0.5)
             end
@@ -8771,11 +9016,22 @@ end)
 
 
 local OldSetHiddenStep=SetHiddenStep
+local lastNotifiedStep = ""
+local lastNotifiedStepAt = 0
 SetHiddenStep=function(step)
     OldSetHiddenStep(step)
-    Runtime.Status=tostring(step or "Working")
+    local stepStr = tostring(step or "Working")
+    Runtime.Status = stepStr
     if Runtime.Mode=="SECRET" and (not Runtime.Step or Runtime.Step=="Idle" or Runtime.Step=="XMark") then
         Runtime.Step="Task"
+    end
+    if Settings["Auto Secret Quest"] and Settings["Step Notifications"] == true then
+        if stepStr ~= lastNotifiedStep and stepStr ~= "Idle" and stepStr ~= "Working" and (tick() - lastNotifiedStepAt) >= 2.5 then
+            lastNotifiedStep = stepStr
+            lastNotifiedStepAt = tick()
+            local qTitle = HiddenEvent.current and ("Auto Secret: " .. tostring(HiddenEvent.current)) or "Auto Secret Step"
+            QuestNotify(qTitle, stepStr, "info", { Duration = 3 })
+        end
     end
 end
 

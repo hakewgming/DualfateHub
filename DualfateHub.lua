@@ -2478,6 +2478,20 @@ do
 			if secretAPI then secretAPI.SetSetting("Use Portal Fruit Teleport", v) end
 		end
 	})
+	secretSettingsBox:AddToggle("Secret_Auto_Buy_Boat", {
+		Text = "Auto Buy Boat Travel",
+		Default = false,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Auto Buy Boat Travel", v) end
+		end
+	})
+	secretSettingsBox:AddToggle("Secret_Step_Notify", {
+		Text = "Step Notifications",
+		Default = true,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Step Notifications", v) end
+		end
+	})
 	secretSettingsBox:AddToggle("Secret_Allow_Auto_Hop", {
 		Text = "Allow Auto Server Hop",
 		Default = false,
@@ -2558,7 +2572,7 @@ do
 				if secretMiniHUD then
 					secretMiniHUD:SetVisible(st.running == true)
 					if st.running then
-						secretMiniHUD:Update(st.progress, st.total, st.current)
+						secretMiniHUD:Update(st.progress, st.total, st.current, st.step)
 					end
 				end
 				if string.find(st.status, "ERROR:", 1, true) then
