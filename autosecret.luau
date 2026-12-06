@@ -8962,8 +8962,8 @@ local BaseAutoHiddenEvent=AutoHiddenEvent
 AutoHiddenEvent=function()
     local progress=GetHiddenProgress()
     local done=CountSecretDone(progress)
-    local manualQueue = HiddenEvent.manualSelectionOrder
-    local manualMode = type(manualQueue) == "table" and #manualQueue > 0
+    local manualQueue = HiddenEvent.manualSelectionOrder or {}
+    local manualMode = (HiddenEvent.manualModeEnabled == true)
     local manualChosen = HiddenEvent.manualSelectedSet or {}
 
     if done>=39 then
@@ -8978,6 +8978,15 @@ AutoHiddenEvent=function()
     end
 
     if manualMode then
+        if #manualQueue == 0 then
+            HiddenEvent.current = nil
+            HiddenEvent.manualAllowedTasks = {}
+            HiddenEvent.manualOrderRanks = {}
+            Runtime.Mode="SECRET"
+            Runtime.Status="Chưa chọn nhiệm vụ thủ công nào"
+            SetHiddenStep("Hãy tích chọn nhiệm vụ ở mục Chọn Thủ Công")
+            return
+        end
         local allowed, ranks = BuildManualSelection(progress)
         HiddenEvent.manualAllowedTasks = allowed or {}
         HiddenEvent.manualOrderRanks = ranks or {}
@@ -8985,7 +8994,7 @@ AutoHiddenEvent=function()
             HiddenEvent.current = nil
             Runtime.Mode="SECRET"
             Runtime.Status="Selected secret quests are complete (or only The Finale is selected)"
-            SetHiddenStep("Waiting for a selected task")
+            SetHiddenStep("Đã xong các nhiệm vụ thủ công đã chọn")
             return
         end
     else
@@ -9188,7 +9197,7 @@ local function applyManualSelection(orderList)
     HiddenEvent.manualSelectionOrder = selectedOrder
     HiddenEvent.manualSelectedSet = selectedSet
 
-    local manualMode = #selectedOrder > 0
+    local manualMode = (HiddenEvent.manualModeEnabled == true)
     local allowed, ranks = BuildManualSelection(GetHiddenProgress())
     HiddenEvent.manualAllowedTasks = manualMode and (allowed or {}) or nil
     HiddenEvent.manualOrderRanks = manualMode and (ranks or {}) or nil
@@ -9287,11 +9296,11 @@ task.spawn(function()
             local ok,err=pcall(AutoHiddenEvent)
             if not ok then Runtime.Status="ERROR: "..tostring(err):sub(1,130); warn("[SecretQuest]",err) end
             pcall(CheckHiddenStall)
-            local manualQueue = HiddenEvent.manualSelectionOrder
-            local manualMode = type(manualQueue) == "table" and #manualQueue > 0
+            local manualMode = (HiddenEvent.manualModeEnabled == true)
             local statusText = tostring(Runtime.Status or "")
             local waitingForManualChoice = manualMode and not HiddenEvent.current and (
                 statusText:find("Selected secret quests are complete", 1, true)
+                or statusText:find("Chưa chọn nhiệm vụ thủ công", 1, true)
                 or statusText:find("39/39 secrets complete; select The Finale", 1, true))
             local env = type(getgenv) == "function" and getgenv()
             if env then
@@ -9372,6 +9381,7 @@ function SecretAPI.GetStatus()
         status = tostring(Runtime.Status or "Ready"),
         mode = tostring(Runtime.Mode or "IDLE"),
         queueCount = #order,
+        manualMode = (HiddenEvent.manualModeEnabled == true),
     }
 end
 
@@ -9515,6 +9525,40 @@ function SecretAPI.SetEnabled(enabled)
     return setAutomationEnabled(enabled == true)
 end
 
+function SecretAPI.SetAutoEnabled(enabled)
+    enabled = enabled == true
+    HiddenEvent.manualModeEnabled = false
+    HiddenEvent.manualAllowedTasks = nil
+    HiddenEvent.manualOrderRanks = nil
+    return setAutomationEnabled(enabled)
+end
+
+function SecretAPI.SetManualEnabled(enabled)
+    enabled = enabled == true
+    HiddenEvent.manualModeEnabled = enabled
+    if enabled then
+        local allowed, ranks = BuildManualSelection(GetHiddenProgress())
+        HiddenEvent.manualAllowedTasks = allowed or {}
+        HiddenEvent.manualOrderRanks = ranks or {}
+        if HiddenEvent.current and not HiddenEvent.manualAllowedTasks[HiddenEvent.current] then
+            HiddenEvent.current = nil
+            HiddenEvent.fighting = nil
+            HiddenEvent.arrived = nil
+            HiddenEvent.islandArrived = nil
+            pcall(cancelTween)
+            pcall(HiddenRelease)
+        end
+    else
+        HiddenEvent.manualAllowedTasks = nil
+        HiddenEvent.manualOrderRanks = nil
+    end
+    return setAutomationEnabled(enabled)
+end
+
+function SecretAPI.IsManualMode()
+    return HiddenEvent.manualModeEnabled == true
+end
+
 function SecretAPI.IsEnabled()
     return Settings["Auto Secret Quest"] == true
 end
@@ -9542,13 +9586,7 @@ end
 
 function SecretAPI.GetIslandQuestGroups()
     local progress = GetHiddenProgress()
-    local selectedSet = {}
-    local manualList = Settings["Manual Secret Quests"]
-    if type(manualList) == "table" then
-        for _, qName in ipairs(manualList) do
-            selectedSet[qName] = true
-        end
-    end
+    local selectedSet = HiddenEvent.manualSelectedSet or {}
 
     local groups = {}
     local byIsland = {}
@@ -9584,31 +9622,17 @@ end
 function SecretAPI.ToggleQuest(questName)
     if type(questName) ~= "string" or questName == "" then return false, 0 end
     toggleQuestSelection(questName)
-    local manualList = Settings["Manual Secret Quests"]
-    local isNowSelected = false
-    local count = 0
-    if type(manualList) == "table" then
-        count = #manualList
-        for _, n in ipairs(manualList) do
-            if n == questName then
-                isNowSelected = true
-                break
-            end
-        end
-    end
-    return isNowSelected, count
+    local order = HiddenEvent.manualSelectionOrder or {}
+    local selectedSet = HiddenEvent.manualSelectedSet or {}
+    return selectedSet[questName] == true, #order
 end
 
 function SecretAPI.SelectIslandQuests(islandName, shouldSelect)
     local progress = GetHiddenProgress()
-    local currentOrder = {}
+    local currentOrder = table.clone(HiddenEvent.manualSelectionOrder or {})
     local currentSet = {}
-    local manualList = Settings["Manual Secret Quests"]
-    if type(manualList) == "table" then
-        for _, n in ipairs(manualList) do
-            currentOrder[#currentOrder + 1] = n
-            currentSet[n] = true
-        end
+    for _, n in ipairs(currentOrder) do
+        currentSet[n] = true
     end
 
     local islandIncomplete = {}
@@ -9619,7 +9643,6 @@ function SecretAPI.SelectIslandQuests(islandName, shouldSelect)
     end
 
     if shouldSelect == nil then
-        -- Auto-toggle: if all incomplete quests of this island are already selected, deselect them; else select all
         local allSel = (#islandIncomplete > 0)
         for _, n in ipairs(islandIncomplete) do
             if not currentSet[n] then

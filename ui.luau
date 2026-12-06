@@ -2246,7 +2246,7 @@ function Library:CreateWindow(config)
 			MakeActionBtn("Chọn tất cả chưa xong", true, 1, function()
 				if onSelectAll then onSelectAll() end
 			end)
-			MakeActionBtn("Xoá chọn (Chạy Tự Động)", false, 2, function()
+			MakeActionBtn("Bỏ chọn tất cả", false, 2, function()
 				if onClearAll then onClearAll() end
 			end)
 

@@ -2519,19 +2519,29 @@ do
 		return nil
 	end
 
-	local autoSecretToggle = secretDashBox:AddToggle("Auto_Secret_Quest", {
-		Text = "Bật Auto Secret (40/40 Sea 1)",
+	local syncingSecretToggles = false
+	local autoSecretToggle = nil
+	local manualSecretToggle = nil
+
+	autoSecretToggle = secretDashBox:AddToggle("Auto_Secret_Quest", {
+		Text = "Bật Auto Nhiệm Vụ Ẩn (Tự Động)",
 		Default = false,
 		Callback = function(state)
+			if syncingSecretToggles then return end
 			local api = getSecretAPI()
 			if not api then
 				errorAlert:SetError("Không thể tải module autosecret.luau")
 				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
 				return
 			end
-			local ok = api.SetEnabled(state)
+			if state and manualSecretToggle and manualSecretToggle.Value then
+				syncingSecretToggles = true
+				manualSecretToggle:SetValue(false)
+				syncingSecretToggles = false
+			end
+			local ok = (api.SetAutoEnabled and api.SetAutoEnabled(state)) or api.SetEnabled(state)
 			if state and not ok then
-				errorAlert:SetError("Auto Secret chỉ hoạt động ở Sea 1")
+				errorAlert:SetError("Auto Nhiệm Vụ Ẩn chỉ hoạt động ở Sea 1")
 				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
 			else
 				errorAlert:Clear()
@@ -2566,7 +2576,46 @@ do
 		end
 	})
 
-	-- 2. CHỌN THỦ CÔNG (Phân chia theo Đảo 3 Sao / 3 Nhiệm Vụ • Tự động ẩn nhiệm vụ đã hoàn thành)
+	-- 2. CHỌN THỦ CÔNG (Nút Bật Riêng Chạy Đúng Nhiệm Vụ Đã Chọn + Phân Chia Đảo 3 Sao • Ẩn Nhiệm Vụ Đã Xong)
+	manualSecretToggle = secretManualBox:AddToggle("Auto_Secret_Manual_Quest", {
+		Text = "Bật Auto Nhiệm Vụ Ẩn (Thủ Công)",
+		Default = false,
+		Callback = function(state)
+			if syncingSecretToggles then return end
+			local api = getSecretAPI()
+			if not api then
+				errorAlert:SetError("Không thể tải module autosecret.luau")
+				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
+				return
+			end
+			if state and autoSecretToggle and autoSecretToggle.Value then
+				syncingSecretToggles = true
+				autoSecretToggle:SetValue(false)
+				syncingSecretToggles = false
+			end
+			local ok = (api.SetManualEnabled and api.SetManualEnabled(state)) or api.SetEnabled(state)
+			if state and not ok then
+				errorAlert:SetError("Auto Nhiệm Vụ Ẩn Thủ Công chỉ hoạt động ở Sea 1")
+				if secretMiniHUD then secretMiniHUD:SetVisible(false) end
+			else
+				errorAlert:Clear()
+				if secretMiniHUD then
+					secretMiniHUD:SetVisible(state == true)
+				end
+				if state then
+					local st = api.GetStatus and api.GetStatus()
+					if st and (st.queueCount or 0) == 0 then
+						lib:Notify({
+							Title = "Chế Độ Thủ Công",
+							Description = "Hãy tích chọn các nhiệm vụ bên dưới để bắt đầu chạy",
+							Duration = 3.0
+						})
+					end
+				end
+			end
+		end
+	})
+
 	local islandQuestPicker = nil
 	local function refreshIslandPicker()
 		local api = secretAPI
@@ -2587,7 +2636,7 @@ do
 					refreshIslandPicker()
 					lib:Notify({
 						Title = questName,
-						Description = isSel and ("Đã thêm vào hàng đợi (" .. tostring(count) .. " nhiệm vụ)") or ("Đã bỏ chọn (" .. tostring(count) .. " còn lại)"),
+						Description = isSel and ("Đã chọn thủ công (" .. tostring(count) .. " nhiệm vụ)") or ("Đã bỏ chọn (" .. tostring(count) .. " còn lại)"),
 						Duration = 2.0
 					})
 				end
@@ -2599,7 +2648,7 @@ do
 					refreshIslandPicker()
 					lib:Notify({
 						Title = islandName,
-						Description = sel and ("Đã chọn hết nhiệm vụ chưa xong (" .. tostring(count) .. " trong hàng đợi)") or ("Đã bỏ chọn đảo này (" .. tostring(count) .. " còn lại)"),
+						Description = sel and ("Đã chọn hết nhiệm vụ chưa xong (" .. tostring(count) .. " đã chọn)") or ("Đã bỏ chọn đảo này (" .. tostring(count) .. " còn lại)"),
 						Duration = 2.2
 					})
 				end
@@ -2610,7 +2659,7 @@ do
 					local count = api.SelectAllQuests()
 					refreshIslandPicker()
 					lib:Notify({
-						Title = "Auto Secret",
+						Title = "Chọn Thủ Công",
 						Description = "Đã chọn tất cả " .. tostring(count) .. " nhiệm vụ chưa hoàn thành",
 						Duration = 2.5
 					})
@@ -2622,9 +2671,9 @@ do
 					api.ClearQueue()
 					refreshIslandPicker()
 					lib:Notify({
-						Title = "Auto Secret",
-						Description = "Đã xoá hàng đợi — Chuyển sang chế độ Chạy Tự Động",
-						Duration = 2.5
+						Title = "Chọn Thủ Công",
+						Description = "Đã bỏ chọn toàn bộ nhiệm vụ thủ công",
+						Duration = 2.2
 					})
 				end
 			end,
@@ -2724,7 +2773,7 @@ do
 		while task.wait(1.25) do
 			pcall(function()
 				local st = api.GetStatus()
-				local modeBadge = (st.queueCount and st.queueCount > 0)
+				local modeBadge = st.manualMode
 					and ("Thủ công: " .. tostring(st.queueCount))
 					or "Tự động"
 				progressBar:SetProgress(
