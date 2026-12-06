@@ -6,6 +6,7 @@
 
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local CoreGui = game:GetService("CoreGui")
@@ -19,6 +20,17 @@ local DEFAULT_LOGO_URL = "https://raw.githubusercontent.com/hakewgming/DualfateH
 local LOGO_CACHE_FILE = "DualfateHub_logo_v1.png"
 local LOCALES_URL = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/locales.luau"
 local LANG_CACHE_FILE = "DualfateHub_lang.txt"
+
+-- ============================================================================
+-- SUPERCAR SHOWCASE ASSETS (Supports https:// URLs OR rbxassetid:// Decal IDs)
+-- ============================================================================
+local CAR_CACHE_DIR = "DualfateHub"
+local CarAssets = {
+	Rear = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/car_rear.png",
+	Side = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/car_side.png",
+	Front = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/car_front.png",
+}
+Library.CarAssets = CarAssets
 
 -- ============================================================================
 -- 1. LOCALIZATION ENGINE (Vietnamese Gen Z default + live English toggle)
@@ -137,13 +149,13 @@ local Theme = {
 	BgDeep = Color3.fromRGB(11, 13, 14),         -- #0B0D0E
 	BgWindow = Color3.fromRGB(13, 16, 18),       -- #0D1012
 	BgIsland = Color3.fromRGB(8, 8, 8),          -- #080808
-	BgCard = Color3.fromRGB(19, 23, 26),         -- #13171A
+	BgCard = Color3.fromRGB(19, 23, 27),         -- #13171B
 	BgDropdown = Color3.fromRGB(20, 25, 29),     -- #14191D
 	BgElement = Color3.fromRGB(22, 28, 32),
 	BgElementHover = Color3.fromRGB(28, 37, 42),
 	BgInput = Color3.fromRGB(12, 16, 18),
 
-	BorderMain = Color3.fromRGB(31, 41, 51),     -- #1F2933
+	BorderMain = Color3.fromRGB(31, 41, 55),     -- #1F2937
 	BorderSoft = Color3.fromRGB(38, 50, 60),
 
 	Accent = Color3.fromRGB(16, 185, 129),       -- #10B981
@@ -330,6 +342,194 @@ local function BuildLogoBadge(parent, size, imageAsset, isCircle)
 		})
 	end
 	return holder
+end
+
+-- ============================================================================
+-- SUPERCAR 2D TWEENING & 3-ANGLE FRAME CYCLING ENGINE
+-- ============================================================================
+local cachedCarAssets = {}
+
+local function ResolveCarAsset(key)
+	if cachedCarAssets[key] then
+		return cachedCarAssets[key]
+	end
+	local src = CarAssets[key]
+	if type(src) ~= "string" or src == "" then
+		return ""
+	end
+	if src:match("^rbxassetid://") then
+		cachedCarAssets[key] = src
+		return src
+	end
+	local assetFn = (type(getcustomasset) == "function" and getcustomasset)
+		or (type(getsynasset) == "function" and getsynasset)
+	if src:match("^https?://") and assetFn and type(writefile) == "function" then
+		local ok, resolved = pcall(function()
+			if type(isfolder) == "function" and type(makefolder) == "function" and not isfolder(CAR_CACHE_DIR) then
+				makefolder(CAR_CACHE_DIR)
+			end
+			local filePath = CAR_CACHE_DIR .. "/car_" .. string.lower(key) .. ".png"
+			local hasFile = type(isfile) == "function" and isfile(filePath)
+			if not hasFile then
+				local data = game:HttpGet(src)
+				if data and #data > 100 then
+					writefile(filePath, data)
+				end
+			end
+			if type(isfile) ~= "function" or isfile(filePath) then
+				return assetFn(filePath)
+			end
+			return nil
+		end)
+		if ok and type(resolved) == "string" and #resolved > 0 then
+			cachedCarAssets[key] = resolved
+			return resolved
+		end
+	end
+	return ""
+end
+
+local function BuildCarShowcase(parent, sizeUDim, posUDim, zBase)
+	zBase = zBase or 3
+	local container = Create("Frame", {
+		Name = "CarShowcase",
+		Size = sizeUDim,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = posUDim,
+		BackgroundTransparency = 1,
+		ClipsDescendants = false,
+		ZIndex = zBase,
+		Parent = parent,
+	})
+
+	-- 360-degree continuously rotating Emerald Eclipse Ring behind the supercar
+	local ringSize = math.floor(math.min(sizeUDim.X.Offset, sizeUDim.Y.Offset) * 0.92)
+	local eclipseRing = Create("Frame", {
+		Name = "EclipseRing",
+		Size = UDim2.fromOffset(ringSize, ringSize),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = 0.92,
+		BorderSizePixel = 0,
+		ZIndex = zBase,
+		Parent = container,
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		Create("UIStroke", { Color = Theme.AccentNeon, Thickness = 1.6, Transparency = 0.35 }),
+		Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Theme.AccentNeon),
+				ColorSequenceKeypoint.new(0.5, Theme.Accent),
+				ColorSequenceKeypoint.new(1, Theme.BgDeep),
+			}),
+			Rotation = 0,
+		}),
+	})
+
+	local carImg = Create("ImageLabel", {
+		Name = "SupercarImage",
+		Size = UDim2.fromScale(1, 1),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		BackgroundTransparency = 1,
+		Image = "",
+		ScaleType = Enum.ScaleType.Fit,
+		ZIndex = zBase + 2,
+		Parent = container,
+	})
+
+	-- Laser Light Streak UIGradient sweeping across the car body every 2.5s
+	local laserGrad = Create("UIGradient", {
+		Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.42, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.5, Theme.AccentNeon),
+			ColorSequenceKeypoint.new(0.58, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
+		}),
+		Rotation = -18,
+		Offset = Vector2.new(-1, 0),
+		Parent = carImg,
+	})
+
+	-- Resolve all 3 angles asynchronously so UI opens instantly
+	local frames = { "", "", "" }
+	local orderKeys = { "Rear", "Side", "Front" }
+	task.spawn(function()
+		for i, k in ipairs(orderKeys) do
+			frames[i] = ResolveCarAsset(k)
+			if i == 1 and frames[1] ~= "" and carImg and carImg.Parent then
+				carImg.Image = frames[1]
+			end
+		end
+	end)
+
+	-- Effect 1: 3D-Simulation Frame Cycling (Rear -> Side -> Front every 1.2s)
+	local slideOffsetX = 0
+	task.spawn(function()
+		local idx = 1
+		while container and container.Parent do
+			task.wait(1.2)
+			if not container or not container.Parent then break end
+			if perfMode == "low" then
+				if frames[1] ~= "" and carImg.Image == "" then carImg.Image = frames[1] end
+				continue
+			end
+			local nextIdx = (idx % 3) + 1
+			local nextImg = frames[nextIdx]
+			if nextImg and nextImg ~= "" then
+				-- Fade out slightly + slide 10px right
+				slideOffsetX = 10
+				local outTw = TweenService:Create(carImg, TweenInfo.new(0.22, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+					ImageTransparency = 0.6,
+				})
+				outTw:Play()
+				task.wait(0.22)
+				if not container or not container.Parent then break end
+				idx = nextIdx
+				carImg.Image = nextImg
+				slideOffsetX = -10
+				local inTw = TweenService:Create(carImg, TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), {
+					ImageTransparency = 0,
+				})
+				inTw:Play()
+				slideOffsetX = 0
+			end
+		end
+	end)
+
+	-- Effect 2: Idling Bob (±3px) + Tilt (±0.8 deg) + 360° Rotating Eclipse Ring
+	TrackConn(RunService.RenderStepped:Connect(function(dt)
+		if not container or not container.Parent then return end
+		if not container.Visible or perfMode == "low" then
+			carImg.Position = UDim2.fromScale(0.5, 0.5)
+			carImg.Rotation = 0
+			return
+		end
+		local t = os.clock()
+		local bobY = math.sin(t * 3) * 3
+		local tilt = math.sin(t * 3) * 0.8
+		carImg.Position = UDim2.new(0.5, slideOffsetX, 0.5, bobY)
+		carImg.Rotation = tilt
+		eclipseRing.Rotation = (eclipseRing.Rotation + dt * 55) % 360
+	end))
+
+	-- Effect 3: Laser Light Streak sweeping Offset (-1 -> 1) every 2.5s
+	task.spawn(function()
+		while container and container.Parent do
+			if perfMode == "high" and container.Visible then
+				laserGrad.Offset = Vector2.new(-1, 0)
+				local sweep = TweenService:Create(laserGrad, TweenInfo.new(0.95, Enum.EasingStyle.Quint, Enum.EasingDirection.InOut), {
+					Offset = Vector2.new(1, 0),
+				})
+				sweep:Play()
+			end
+			task.wait(2.5)
+		end
+	end)
+
+	return container
 end
 
 local function MakeDraggable(dragHandle, targetFrame, onClick)
@@ -674,9 +874,9 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 	perfMode = chosenPerf
 	perfBox:Destroy()
 
-	-- STEP 3: Splash Screen (Cyber Blades + Twin Eclipse + 1.5s Loading Bar)
+	-- STEP 3: Splash Screen (3-Angle Supercar Showcase + Rotating Eclipse + 1.5s Loading Bar)
 	local splash = Create("Frame", {
-		Size = UDim2.fromOffset(320, 210),
+		Size = UDim2.fromOffset(320, 224),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 0),
 		BackgroundTransparency = 1,
@@ -684,62 +884,12 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Parent = overlay,
 	})
 
-	-- Twin Eclipse Rotating Rings behind emblem
-	local eclipseOuter = Create("Frame", {
-		Size = UDim2.fromOffset(92, 92),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 62),
-		BackgroundTransparency = 1,
-		ZIndex = 92,
-		Parent = splash,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 2, Transparency = 0.25 }),
-	})
-
-	local eclipseInner = Create("Frame", {
-		Size = UDim2.fromOffset(74, 74),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 62),
-		BackgroundTransparency = 1,
-		ZIndex = 92,
-		Parent = splash,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.AccentNeon, Thickness = 1.4, Transparency = 0.35 }),
-	})
-
-	-- Crossed Cyber Blades (Neon 45 / -45)
-	local blade1 = Create("Frame", {
-		Size = UDim2.fromOffset(108, 3),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 62),
-		Rotation = 45,
-		BackgroundColor3 = Theme.AccentNeon,
-		BorderSizePixel = 0,
-		ZIndex = 93,
-		Parent = splash,
-	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-
-	local blade2 = Create("Frame", {
-		Size = UDim2.fromOffset(108, 3),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, 62),
-		Rotation = -45,
-		BackgroundColor3 = Theme.Accent,
-		BorderSizePixel = 0,
-		ZIndex = 93,
-		Parent = splash,
-	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-
-	local splashLogo = BuildLogoBadge(splash, 56, logoAsset, false)
-	splashLogo.AnchorPoint = Vector2.new(0.5, 0.5)
-	splashLogo.Position = UDim2.new(0.5, 0, 0, 62)
-	splashLogo.ZIndex = 95
+	-- Animated 3-Angle Supercar Showcase + Rotating Emerald Eclipse Ring + Laser Streak
+	BuildCarShowcase(splash, UDim2.fromOffset(180, 100), UDim2.new(0.5, 0, 0, 60), 93)
 
 	Create("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 24),
-		Position = UDim2.fromOffset(0, 122),
+		Position = UDim2.fromOffset(0, 126),
 		BackgroundTransparency = 1,
 		Text = "DUALFATE HUB",
 		Font = Enum.Font.GothamBold,
@@ -751,7 +901,7 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 
 	Create("TextLabel", {
 		Size = UDim2.new(1, 0, 0, 16),
-		Position = UDim2.fromOffset(0, 146),
+		Position = UDim2.fromOffset(0, 150),
 		BackgroundTransparency = 1,
 		Text = "Z SERIES",
 		Font = Enum.Font.GothamBold,
@@ -764,7 +914,7 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 	local loadTrack = Create("Frame", {
 		Size = UDim2.new(0.76, 0, 0, 3),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 178),
+		Position = UDim2.new(0.5, 0, 0, 182),
 		BackgroundColor3 = Theme.BgCard,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -779,13 +929,6 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		ZIndex = 96,
 		Parent = loadTrack,
 	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
-
-	if perfMode == "high" then
-		TweenService:Create(eclipseOuter, TweenInfo.new(1.5, Enum.EasingStyle.Linear), { Rotation = 180 }):Play()
-		TweenService:Create(eclipseInner, TweenInfo.new(1.5, Enum.EasingStyle.Linear), { Rotation = -180 }):Play()
-		TweenService:Create(blade1, TweenInfo.new(0.4, Enum.EasingStyle.Quint), { Size = UDim2.fromOffset(118, 3) }):Play()
-		TweenService:Create(blade2, TweenInfo.new(0.4, Enum.EasingStyle.Quint), { Size = UDim2.fromOffset(118, 3) }):Play()
-	end
 
 	local barTw = TweenService:Create(loadFill, TweenInfo.new(1.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 1) })
 	barTw:Play()
@@ -851,7 +994,7 @@ function Library:CreateWindow(config)
 	local islandBtn = Create("TextButton", {
 		Name = "DynamicIsland",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 0, 10),
+		Position = UDim2.new(0.5, 0, 0, 8),
 		Size = UDim2.fromOffset(238, 30),
 		BackgroundColor3 = Theme.BgIsland,
 		BackgroundTransparency = 0.04,
@@ -1195,7 +1338,7 @@ function Library:CreateWindow(config)
 		Parent = body,
 	}, {
 		Create("UIGridLayout", {
-			CellSize = UDim2.new(0.485, 0, 0, 54),
+			CellSize = UDim2.new(0.485, 0, 0, 52),
 			CellPadding = UDim2.new(0.03, 0, 0, 10),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
@@ -1291,53 +1434,8 @@ function Library:CreateWindow(config)
 		}),
 	})
 
-	-- Faded Eclipse Halo behind Crossed Glowing Cyber Blades (45 / -45)
-	Create("Frame", {
-		Name = "EclipseHalo",
-		Size = UDim2.fromOffset(88, 88),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -72, 0.5, 0),
-		BackgroundColor3 = Theme.Accent,
-		BackgroundTransparency = 0.92,
-		BorderSizePixel = 0,
-		ZIndex = 1,
-		Parent = banner,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.6, Transparency = 0.78 }),
-	})
-
-	Create("Frame", {
-		Name = "CyberBladeA",
-		Size = UDim2.fromOffset(108, 3),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -72, 0.5, 0),
-		Rotation = 45,
-		BackgroundColor3 = Theme.AccentNeon,
-		BackgroundTransparency = 0.25,
-		BorderSizePixel = 0,
-		ZIndex = 2,
-		Parent = banner,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.4 }),
-	})
-
-	Create("Frame", {
-		Name = "CyberBladeB",
-		Size = UDim2.fromOffset(108, 3),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -72, 0.5, 0),
-		Rotation = -45,
-		BackgroundColor3 = Theme.AccentNeon,
-		BackgroundTransparency = 0.25,
-		BorderSizePixel = 0,
-		ZIndex = 2,
-		Parent = banner,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.4 }),
-	})
+	-- Animated 3-Angle Supercar Showcase (Frame Cycling + Idling + Laser Streak + Rotating Eclipse)
+	BuildCarShowcase(banner, UDim2.fromOffset(164, 92), UDim2.new(1, -88, 0.5, 0), 2)
 
 	local dashAvatar = Create("ImageLabel", {
 		Size = UDim2.fromOffset(58, 58),
@@ -1907,15 +2005,16 @@ function Library:CreateWindow(config)
 			local state = opts.Default == true
 			local callback = opts.Callback
 
+			local rowStroke = Create("UIStroke", { Color = state and Theme.Accent or Theme.BorderMain, Thickness = 1 })
 			local row = Create("TextButton", {
-				Size = UDim2.new(1, 0, 0, 34),
+				Size = UDim2.new(1, 0, 0, 38),
 				BackgroundColor3 = Theme.BgCard,
 				Text = "",
 				AutoButtonColor = false,
 				Parent = itemsHolder,
 			}, {
-				Create("UICorner", { CornerRadius = UDim.new(0, 9) }),
-				Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
+				Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+				rowStroke,
 			})
 
 			local textLabel = Create("TextLabel", {
@@ -1955,11 +2054,18 @@ function Library:CreateWindow(config)
 				Tween(track, 0.16, { BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff })
 				Tween(knob, 0.16, { Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7) })
 				Tween(textLabel, 0.16, { TextColor3 = state and Theme.TextPrimary or Theme.TextSecondary })
+				Tween(rowStroke, 0.16, { Color = state and Theme.Accent or Theme.BorderMain })
 				if callback then task.spawn(function() pcall(callback, state) end) end
 			end
 
-			row.MouseEnter:Connect(function() Tween(row, 0.12, { BackgroundColor3 = Theme.BgElementHover }) end)
-			row.MouseLeave:Connect(function() Tween(row, 0.12, { BackgroundColor3 = Theme.BgCard }) end)
+			row.MouseEnter:Connect(function()
+				Tween(row, 0.12, { BackgroundColor3 = Theme.BgElementHover })
+				Tween(rowStroke, 0.12, { Color = Theme.Accent })
+			end)
+			row.MouseLeave:Connect(function()
+				Tween(row, 0.12, { BackgroundColor3 = Theme.BgCard })
+				Tween(rowStroke, 0.12, { Color = state and Theme.Accent or Theme.BorderMain })
+			end)
 			row.MouseButton1Click:Connect(function() obj:SetValue(not state) end)
 
 			if state and callback then task.spawn(function() pcall(callback, state) end) end
@@ -2603,13 +2709,13 @@ function Library:CreateWindow(config)
 			if isInfoTab then
 				-- Compact 2-column Info Card: Emerald Title (12px) + Bright White Value (14px bold)
 				local infoCard = Create("Frame", {
-					Size = UDim2.new(1, 0, 0, 54),
+					Size = UDim2.new(1, 0, 0, 52),
 					BackgroundColor3 = Theme.BgCard,
 					BorderSizePixel = 0,
 					ClipsDescendants = true,
 					Parent = infoPage,
 				}, {
-					Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
+					Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
 					Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
 				})
 
