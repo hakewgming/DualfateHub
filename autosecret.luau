@@ -2352,6 +2352,28 @@ GetHiddenFarmCFrame = function(character)
     return root.CFrame * CFrame.new(horizontalOffset, verticalOffset, 0)
 end
 
+    -- [UPGRADED] Auto-Transform Buddha helper (if player owns Buddha-Buddha fruit)
+    local function TryTransformBuddha()
+        local c = localPlayer.Character
+        if not c or c:GetAttribute("Transformed") then
+            return
+        end
+        local buddhaTool = c:FindFirstChild("Buddha-Buddha") or localPlayer.Backpack:FindFirstChild("Buddha-Buddha")
+        local hum = c:FindFirstChildOfClass("Humanoid")
+        if buddhaTool and hum then
+            if buddhaTool.Parent ~= c then
+                pcall(function() hum:EquipTool(buddhaTool) end)
+                task.wait(0.1)
+            end
+            pcall(function()
+                VirtualInputManager:SendKeyEvent(true, Enum.KeyCode.Z, false, game)
+                task.wait(0.05)
+                VirtualInputManager:SendKeyEvent(false, Enum.KeyCode.Z, false, game)
+            end)
+        end
+    end
+
+    -- [UPGRADED] KillHiddenEnemy with Safe Mode (HP < 30% retreat) & Auto-Buddha
     KillHiddenEnemy = function(fighting)
         local now = tick()
         local v6 = IsHiddenBoss(fighting)
@@ -2359,12 +2381,37 @@ end
         HiddenEvent.fighting = fighting
         WatchHiddenEnemy(fighting)
 
+        if v6 then
+            pcall(TryTransformBuddha)
+        end
+
         while true do
             task.wait()
 
             if not fighting:FindFirstChild("HumanoidRootPart") then
                 break
             else
+                -- Safe Mode: hover high to regenerate when HP drops below 30%
+                local myChar = localPlayer.Character
+                local myHum = myChar and myChar:FindFirstChildOfClass("Humanoid")
+                local myRoot = myChar and myChar:FindFirstChild("HumanoidRootPart")
+                if myHum and myRoot and myHum.MaxHealth > 0 and (myHum.Health / myHum.MaxHealth) < 0.30 then
+                    Runtime.Status = "Safe Mode: HP < 30%, healing safely in air"
+                    local safePos = myRoot.CFrame + Vector3.new(0, 160, 0)
+                    local safeStart = tick()
+                    while Settings["Auto Secret Quest"]
+                        and myHum.Parent and myHum.Health > 0
+                        and (myHum.Health / myHum.MaxHealth) < 0.65
+                        and tick() - safeStart < 25
+                        and IsHiddenTarget(fighting) do
+                        HiddenMove(safePos)
+                        task.wait(0.25)
+                    end
+                    if not Settings["Auto Secret Quest"] or not IsHiddenTarget(fighting) then
+                        break
+                    end
+                end
+
                 SizePart(fighting)
 
                 if not v6 then
@@ -7130,51 +7177,61 @@ if v11.stage == "Pickup" and v11.pickup then
         end
 
         for _, v8 in ipairs(HiddenQuests) do
+            -- [UPGRADED] Skip islands that already completed 3/3 stars
+            if (tbl11[v8.Island] or 0) >= 3 then
+                continue
+            end
             if not HiddenEvent.manualAllowedTasks or HiddenEvent.manualAllowedTasks[v8.Name] then
             local active = GetHiddenMoment(v8.Name)
 
             local lockedPriority = HiddenEvent.taskLock == v8.Name
             local flag3 = v8.Name == "Rescue Hasan" and active and (tick() - (HiddenEvent.hasanHelped or 0) < 150)
 
-            if lockedPriority then
+            -- [UPGRADED] Preemptive check: Boss Awakening / Chat Event can interrupt locked normal quests
+            local hintIsland = v8.HintIsland
+            if hintIsland then
+                local activeMoment = active and active.Active
+                if activeMoment then
+                    local name_ = v8.Name
+                    hintIsland = not GetHiddenBossHour().checked[name_]
+                else
+                    hintIsland = activeMoment
+                end
+                hintIsland = hintIsland or flag and not flag2 and IsHiddenBossHinted(v7, v8.HintIsland, v8.BossNames)
+            end
+            local isAnnouncedNow = tick() - ((HiddenEvent.announced or {})[v8.Name] or 0) < 480
+            local isAlwaysAvailable = not v8.HintIsland and not HiddenPresenceQuests[v8.Name]
+
+            if hintIsland then
+                -- Tier 0: Boss Awakening imminent or active (preempts normal taskLock)
+                tbl10[v8] = -30
+                HiddenEvent.skipped[v8.Name] = nil
+            elseif isAnnouncedNow then
+                -- Tier 1: Red Chat Event active in this server (preempts normal taskLock)
+                tbl10[v8] = -20
+                HiddenEvent.skipped[v8.Name] = nil
+            elseif lockedPriority then
                 tbl10[v8] = -10
                 HiddenEvent.skipped[v8.Name] = nil
             elseif flag3 then
-                tbl10[v8] = -2
+                tbl10[v8] = -8
                 HiddenEvent.skipped[v8.Name] = nil
+            elseif v8.Name == HiddenEvent.pausedTask then
+                -- Resume previously paused Always-Available quest right after rare event finishes
+                tbl10[v8] = -5
+            elseif v8.Name == HiddenEvent.current then
+                tbl10[v8] = -2
             else
-                local hintIsland = v8.HintIsland
+                local n = GetHiddenIsland(v8.Island)
+                n = n and localPlayer:DistanceFromCharacter(n.World.Position) or 1000000
 
-                if hintIsland then
-                    active = active and active.Active
-
-                    if active then
-                        local name_ = v8.Name
-                        hintIsland = not GetHiddenBossHour().checked[name_]
-                    else
-                        hintIsland = active
-                    end
-
-                    hintIsland = hintIsland or flag and not flag2 and IsHiddenBossHinted(v7, v8.HintIsland, v8.BossNames)
+                if v8.Island == HiddenEvent.currentIsland then
+                    n *= 0.0001
                 end
 
-                if hintIsland then
-                    tbl10[v8] = -1
-                    HiddenEvent.skipped[v8.Name] = nil
-                elseif tick() - ((HiddenEvent.announced or {})[v8.Name] or 0) < 600 then
-                    tbl10[v8] = -0.5
-                elseif v8.Name == HiddenEvent.current then
-                    tbl10[v8] = 0
-                else
-                    local n = GetHiddenIsland(v8.Island)
-                    n = n and localPlayer:DistanceFromCharacter(n.World.Position) or 1000000
-
-                    if v8.Island == HiddenEvent.currentIsland then
-                        n *= 0.0001
-                    end
-
-                    tbl10[v8] = 1 + math.max(n - (tbl11[v8.Island] or 0) * 4000, 0)
-                end
+                -- [UPGRADED] Always-Available quests run continuously before any waiting/spawn quests
+                local tierBias = isAlwaysAvailable and 0 or 50000
+                tbl10[v8] = 1 + tierBias + math.max(n - (tbl11[v8.Island] or 0) * 4000, 0)
             end
 
             table.insert(tbl9, v8)
@@ -8069,14 +8126,32 @@ local function HasMatchingActiveAwakenedBoss(quest)
     return false
 end
 
-local function TryNeededAwakenedHold(progress)
-
-    if IsHiddenTaskLockValid(progress) then
-        return false
+-- [UPGRADED] Check whether any Always-Available (non-waiting) quest still remains
+local function HasRemainingAlwaysAvailable(progress)
+    local islandStars = {}
+    for k, v in pairs(progress or {}) do
+        local isl = v == true and string.match(k, "^Sea1/([^/]+)/")
+        if isl then
+            islandStars[isl] = (islandStars[isl] or 0) + 1
+        end
     end
+    for _, q in ipairs(HiddenQuests or {}) do
+        if (islandStars[q.Island] or 0) < 3 and not q.HintIsland and not HiddenPresenceQuests[q.Name] then
+            local key = "Sea1/" .. tostring(q.Island) .. "/" .. tostring(q.Name)
+            if progress[key] ~= true
+                and (not q.Requires or progress[q.Requires] == true)
+                and tick() >= (HiddenEvent.skipped[q.Name] or 0) then
+                return true
+            end
+        end
+    end
+    return false
+end
 
+-- [UPGRADED] Preemptive Boss Awakening Hold: never AFK-hold while Always-Available quests remain
+local function TryNeededAwakenedHold(progress)
     local minute = os.date("!*t").min
-    if minute < 50 or minute > 58 then
+    if minute < 50 or minute > 59 then
         HiddenEvent.neededBossHold = nil
         return false
     end
@@ -8095,42 +8170,49 @@ local function TryNeededAwakenedHold(progress)
         return false
     end
 
-    HiddenEvent.neededBossHold = quest.Name
-    HiddenEvent.deadHourIdleSince = nil
-    HiddenEvent.hopAt = nil
-    HiddenEvent.current = quest.Name
-    HiddenEvent.currentIsland = quest.Island
-
     local boss = tostring(hint.Boss or "?")
     local state = tostring(hint.State or "?")
     local seconds = math.max(0, math.floor(tonumber(hint.Seconds) or 0))
 
+    -- Keep server (disable dead-hour hop) while continuing Always-Available quests until <= 75s before spawn
+    HiddenEvent.deadHourIdleSince = nil
+    HiddenEvent.hopAt = nil
+
+    local isImminent = (seconds <= 75) or (state == "Armed") or (state == "Triggered")
+    if not isImminent and HasRemainingAlwaysAvailable(progress) then
+        HiddenEvent.neededBossHold = nil
+        return false
+    end
+
+    -- Preempt current normal quest and save it to resume after the Boss event finishes
+    if HiddenEvent.current and HiddenEvent.current ~= quest.Name then
+        local curQuest = FindQuest(HiddenEvent.current)
+        if curQuest and not curQuest.HintIsland and not HiddenPresenceQuests[curQuest.Name] then
+            HiddenEvent.pausedTask = curQuest.Name
+            print("[SecretQuest][Preempt] Paused '" .. curQuest.Name .. "' for Boss Awakening '" .. quest.Name .. "'")
+        end
+        UnlockHiddenTask(HiddenEvent.current, "preempted by awakened boss")
+        pcall(cancelTween)
+        pcall(HiddenRelease)
+    end
+
+    HiddenEvent.neededBossHold = quest.Name
+    HiddenEvent.current = quest.Name
+    HiddenEvent.currentIsland = quest.Island
+
     Runtime.Mode = "BOSS HOLD"
     Runtime.Step = quest.Name
     Runtime.Status =
-        "Needed awakened " .. boss
+        "Preempt Boss " .. boss
         .. " | " .. state
         .. " | " .. seconds .. "s"
-        .. " | staying in server"
+        .. " | no hop"
 
     SetHiddenStep(
-        "Needed=YES " .. boss
+        "Preempt " .. boss
         .. " -> " .. quest.Name
-        .. " | WAIT " .. seconds .. "s | NO HOP"
+        .. " | T-" .. seconds .. "s"
     )
-
-    local logKey = boss .. "|" .. state .. "|" .. tostring(math.floor(seconds / 10))
-    if Runtime.LastNeededBossHoldLog ~= logKey then
-        Runtime.LastNeededBossHoldLog = logKey
-        print(
-            "[SecretQuest][Awakened] NEEDED HOLD -> "
-            .. boss .. "@" .. tostring(hint.Island)
-            .. " State=" .. state
-            .. " T=" .. seconds .. "s"
-            .. " -> " .. quest.Name
-            .. " | STAY SERVER / NO HOP"
-        )
-    end
 
     if HiddenGoToIsland(quest.Island) then
         local island = GetHiddenIsland(quest.Island)
@@ -8205,6 +8287,37 @@ local function BuildManualSelection(progress)
     return allowed, ranks
 end
 
+-- [UPGRADED] Preemptive Interrupt check for active Chat / Rare Events while running normal quests
+local function CheckPreemptiveInterrupt(progress)
+    local curName = HiddenEvent.current
+    if not curName then
+        return
+    end
+    local curQuest = FindQuest(curName)
+    if not curQuest or curQuest.HintIsland or HiddenPresenceQuests[curName] then
+        return -- Already doing a rare/timed event
+    end
+    for _, q in ipairs(HiddenQuests or {}) do
+        local key = "Sea1/" .. tostring(q.Island) .. "/" .. tostring(q.Name)
+        if progress[key] ~= true and (not q.Requires or progress[q.Requires] == true) then
+            local announcedRecent = tick() - ((HiddenEvent.announced or {})[q.Name] or 0) < 480
+            local activeBoss = q.BossNames and HasMatchingActiveAwakenedBoss(q)
+            if (announcedRecent or activeBoss) and q.Name ~= curName then
+                HiddenEvent.pausedTask = curName
+                UnlockHiddenTask(curName, "preempted by rare event: " .. q.Name)
+                HiddenEvent.current = nil
+                HiddenEvent.arrived = nil
+                HiddenEvent.islandArrived = nil
+                pcall(cancelTween)
+                pcall(HiddenRelease)
+                print("[SecretQuest][Preempt] Pausing '" .. curName .. "' -> Switching to rare event '" .. q.Name .. "'")
+                Runtime.Status = "Preempted for rare event: " .. q.Name
+                return
+            end
+        end
+    end
+end
+
 local BaseAutoHiddenEvent=AutoHiddenEvent
 AutoHiddenEvent=function()
     local progress=GetHiddenProgress()
@@ -8240,11 +8353,22 @@ AutoHiddenEvent=function()
         HiddenEvent.manualOrderRanks = nil
     end
 
+    -- Clear pausedTask once it has been completed
+    if HiddenEvent.pausedTask then
+        local pq = FindQuest(HiddenEvent.pausedTask)
+        if not pq or progress["Sea1/" .. tostring(pq.Island) .. "/" .. tostring(pq.Name)] == true then
+            HiddenEvent.pausedTask = nil
+        end
+    end
+
     if (not manualMode or HiddenEvent.manualAllowedTasks["Early Access"]) and TryEarlyAccessP0(progress) then
         return
     end
     if not manualMode and TryNeededAwakenedHold(progress) then
         return
+    end
+    if not manualMode then
+        pcall(CheckPreemptiveInterrupt, progress)
     end
 
     Runtime.Mode="SECRET"
@@ -8254,26 +8378,54 @@ end
 
 local function waitingStep(step)
     step=string.lower(tostring(step or ""))
-    return step:find("waiting",1,true) or step:find("stirs on",1,true) or step:find("needs time",1,true) or step:find("xx:",1,true) or step:find("saving the",1,true) or step:find("not up",1,true)
+    return step:find("waiting",1,true) or step:find("stirs on",1,true) or step:find("needs time",1,true) or step:find("xx:",1,true) or step:find("saving the",1,true) or step:find("not up",1,true) or step:find("preempt",1,true)
 end
+
+-- [UPGRADED] 2-Tier Watchdog: 45s Soft Recovery -> 60s Auto-Skip stuck quest -> 10m Hard Hop
 CheckHiddenStall=function()
     local progress=GetHiddenProgress()
     local done=CountSecretDone(progress)
-    local sig=table.concat({tostring(done),tostring(HiddenEvent.current),tostring(HiddenEvent.step),tostring(Runtime.Step)},"|")
-    if sig~=Runtime.LastSignature then Runtime.LastSignature=sig; Runtime.LastMeaningfulProgress=tick(); Runtime.LastSoftRecovery=tick(); return end
-    if waitingStep(HiddenEvent.step) then Runtime.LastMeaningfulProgress=tick(); Runtime.LastSoftRecovery=tick(); return end
-    local idle=tick()-Runtime.LastMeaningfulProgress
-    if idle>=60 and tick()-Runtime.LastSoftRecovery>=60 then
-        Runtime.LastSoftRecovery=tick();
-        Runtime.Status="Soft recovery: retry current action"
-        HiddenEvent.arrived=nil;
-        HiddenEvent.islandArrived=nil;
-        HiddenEvent.waitingSince=nil;
-        pcall(HiddenRelease);
-        cancelTween()
+    local current = HiddenEvent.current
+    local sig=table.concat({tostring(done),tostring(current),tostring(HiddenEvent.step),tostring(Runtime.Step)},"|")
+    if sig~=Runtime.LastSignature then
+        Runtime.LastSignature=sig
+        Runtime.LastMeaningfulProgress=tick()
+        Runtime.LastSoftRecovery=tick()
+        return
     end
-    if idle>=600 then
-        Runtime.LastMeaningfulProgress=tick();
+    if waitingStep(HiddenEvent.step) or (HiddenEvent.fighting and HiddenEvent.fighting.Parent) then
+        Runtime.LastMeaningfulProgress=tick()
+        Runtime.LastSoftRecovery=tick()
+        return
+    end
+
+    local idle=tick()-Runtime.LastMeaningfulProgress
+    if idle>=45 and idle<60 and tick()-Runtime.LastSoftRecovery>=45 then
+        Runtime.LastSoftRecovery=tick()
+        Runtime.Status="Watchdog (45s): Soft recovery retry"
+        HiddenEvent.arrived=nil
+        HiddenEvent.islandArrived=nil
+        HiddenEvent.waitingSince=nil
+        pcall(HiddenRelease)
+        cancelTween()
+        print("[SecretQuest][Watchdog] 45s soft recovery on '" .. tostring(current) .. "' step='" .. tostring(HiddenEvent.step) .. "'")
+    elseif idle>=60 and current then
+        Runtime.LastMeaningfulProgress=tick()
+        Runtime.LastSoftRecovery=tick()
+        HiddenEvent.skipped[current] = tick() + 120
+        UnlockHiddenTask(current, "watchdog 60s timeout")
+        HiddenEvent.current = nil
+        HiddenEvent.arrived = nil
+        HiddenEvent.islandArrived = nil
+        HiddenEvent.waitingSince = nil
+        pcall(LeaveHiddenCannon)
+        pcall(HiddenRelease)
+        pcall(cancelTween)
+        pcall(function() require(ReplicatedStorage.DialogueController).close() end)
+        Runtime.Status = "Watchdog (60s): Skipped stuck quest " .. tostring(current)
+        print("[SecretQuest][Watchdog] 60s timeout -> skipped '" .. tostring(current) .. "', moving to next quest")
+    elseif idle>=600 then
+        Runtime.LastMeaningfulProgress=tick()
         Runtime.Status="Hard stuck 10m: hopping server"
         HopHiddenServer("10 minute hard-stuck recovery")
     end
