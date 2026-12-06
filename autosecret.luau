@@ -65,6 +65,7 @@ local Settings = {
     ["Select Team"] = "Marines",
     ["Tween Speed"] = DEFAULT_TWEEN_SPEED,
     ["Use Portal Fruit Teleport"] = false,
+    ["Allow Auto Server Hop"] = false,
     ["Hidden Hop Dead Hour"] = true,
     ["Select Bait"] = "Basic Bait",
     ["Anti AFK"] = true,
@@ -7696,6 +7697,12 @@ QueueHiddenReload = function()
 end
 
 HopHiddenServer = function(reason)
+    if Settings["Allow Auto Server Hop"] ~= true then
+        Runtime.HopInProgress = false
+        Runtime.Status = "No-Hop mode: staying in server (" .. tostring(reason or "hop skipped") .. ")"
+        return false
+    end
+
     if Runtime.HopInProgress then
         return true
     end
@@ -7924,14 +7931,28 @@ if XMarkQuest then
             if not part then
                 Runtime.XMark.treeSince=Runtime.XMark.treeSince or tick()
                 local elapsed=tick()-Runtime.XMark.treeSince
-                Runtime.Status=("XMark Tree scan %.1f/6s"):format(math.min(elapsed,6))
-                if elapsed>=6 then
+                Runtime.Status=("XMark Tree scan %.1f/8s"):format(math.min(elapsed,8))
+                if elapsed>=4 and not Runtime.XMark.retriedInit then
+                    Runtime.XMark.retriedInit=true
+                    pcall(function() moment:FireServer("Initialize") end)
+                end
+                if elapsed>=8 then
                     Runtime.XMark.treeSince=nil
-                    HopHiddenServer("XMark tree unavailable after 6s")
+                    Runtime.XMark.retriedInit=nil
+                    HiddenEvent.skipped["X Marks The Spot"] = tick() + 120
+                    UnlockHiddenTask("X Marks The Spot", "tree unavailable in this server")
+                    HiddenEvent.current = nil
+                    HiddenEvent.arrived = nil
+                    HiddenEvent.islandArrived = nil
+                    pcall(cancelTween)
+                    pcall(HiddenRelease)
+                    Runtime.Status="XMark tree not ready; rotating to next quest"
+                    return "XMark tree unavailable (skipped 2m)", true
                 end
                 return "Scanning XMark tree target", false
             end
             Runtime.XMark.treeSince=nil
+            Runtime.XMark.retriedInit=nil
             if localPlayer:DistanceFromCharacter(part.Position)>11 then
                 HiddenMove(part.CFrame*CFrame.new(0,0,6));
                 return "Go to XMark tree"

@@ -118,6 +118,7 @@ Locales.vi = {
 	["Select All Quests"] = "Chọn Hết 40 Nhiệm Vụ",
 	["Clear Queue (Auto Mode)"] = "Xoá Hàng Đợi (Chạy Auto)",
 	["Use Portal Fruit Teleport"] = "Dùng Trái Portal Dịch Chuyển",
+	["Allow Auto Server Hop"] = "Tự Động Hop Server (Tắt Chống Crash)",
 	["Dead-Hour Server Hop"] = "Tự Đổi Server Giờ Chết",
 	["Secret Anti-AFK"] = "Chống Văng AFK (Secret)",
 	["Secret Auto Buso Haki"] = "Tự Bật Haki Vũ Trang (Secret)",

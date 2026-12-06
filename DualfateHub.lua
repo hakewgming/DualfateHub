@@ -2469,6 +2469,13 @@ do
 			if secretAPI then secretAPI.SetSetting("Use Portal Fruit Teleport", v) end
 		end
 	})
+	secretSettingsBox:AddToggle("Secret_Allow_Auto_Hop", {
+		Text = "Allow Auto Server Hop",
+		Default = false,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Allow Auto Server Hop", v) end
+		end
+	})
 	secretSettingsBox:AddToggle("Secret_Dead_Hour_Hop", {
 		Text = "Dead-Hour Server Hop",
 		Default = true,
