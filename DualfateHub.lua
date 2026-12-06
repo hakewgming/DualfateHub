@@ -2754,14 +2754,8 @@ do
 		end
 	})
 
-	-- 4. THEO DÕI SỰ KIỆN & BOSS :00
-	local trackerPill = secretTrackerBox:CreateStatusPill({
-		Text = "Đang quét Boss :00 & Chat Đỏ..."
-	})
-	local lblBossHint = secretTrackerBox:AddLabel("Boss :00: Đang tải...")
-	local lblRedChat = secretTrackerBox:AddLabel("Chat Đỏ: Đang quét...")
-	local lblBossList = secretTrackerBox:AddLabel("Boss Theo Giờ: Đang tải...")
-	local lblRandomList = secretTrackerBox:AddLabel("Sự Kiện Ngẫu Nhiên: Đang tải...")
+	-- 4. THEO DÕI SỰ KIỆN & BOSS :00 (Bảng trực quan 2 cột + nhãn trạng thái nổi bật)
+	local eventTrackerBoard = secretTrackerBox.CreateEventTrackerBoard and secretTrackerBox:CreateEventTrackerBoard() or nil
 
 	task.spawn(function()
 		local api = getSecretAPI()
@@ -2802,14 +2796,10 @@ do
 					errorAlert:Clear()
 				end
 				refreshIslandPicker()
-				if api.GetEventTracker then
+				if api.GetEventTracker and eventTrackerBoard then
 					local tr = api.GetEventTracker()
 					if tr then
-						trackerPill:SetStatus(tr.pillText, tr.pillVariant)
-						lblBossHint:SetText(tr.bossSummary)
-						lblRedChat:SetText(tr.redChatText)
-						lblBossList:SetText(tr.bossListText)
-						lblRandomList:SetText(tr.randomListText)
+						eventTrackerBoard:Update(tr)
 					end
 				end
 			end)

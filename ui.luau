@@ -2505,6 +2505,289 @@ function Library:CreateWindow(config)
 			}
 		end
 
+		function Section:CreateEventTrackerBoard()
+			local root = Create("Frame", {
+				Name = "EventTrackerBoard",
+				Size = UDim2.new(1, 0, 0, 0),
+				AutomaticSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				Parent = itemsHolder,
+			}, {
+				Create("UIListLayout", {
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 8),
+				}),
+			})
+
+			-- Top 2-Column Live Summary Cards (Boss :00 Countdown | Red Chat Alert)
+			local topGrid = Create("Frame", {
+				Size = UDim2.new(1, 0, 0, 62),
+				BackgroundTransparency = 1,
+				LayoutOrder = 1,
+				Parent = root,
+			}, {
+				Create("UIGridLayout", {
+					CellSize = UDim2.new(0.488, 0, 1, 0),
+					CellPadding = UDim2.new(0.024, 0, 0, 0),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+			})
+
+			local function MakeStatCard(headerText, initVal, initSub, order)
+				local stStroke = Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 })
+				local card = Create("Frame", {
+					BackgroundColor3 = Theme.BgCard,
+					BorderSizePixel = 0,
+					ClipsDescendants = true,
+					LayoutOrder = order,
+					Parent = topGrid,
+				}, {
+					Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+					stStroke,
+				})
+				Create("TextLabel", {
+					Size = UDim2.new(1, -18, 0, 14),
+					Position = UDim2.fromOffset(10, 6),
+					BackgroundTransparency = 1,
+					Text = headerText,
+					Font = Enum.Font.GothamBold,
+					TextSize = 9,
+					TextColor3 = Theme.Accent,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Parent = card,
+				})
+				local valLbl = Create("TextLabel", {
+					Size = UDim2.new(1, -18, 0, 20),
+					Position = UDim2.fromOffset(10, 21),
+					BackgroundTransparency = 1,
+					Text = initVal,
+					Font = Enum.Font.GothamBold,
+					TextSize = 14,
+					TextColor3 = Theme.SilverBright,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Parent = card,
+				})
+				local subLbl = Create("TextLabel", {
+					Size = UDim2.new(1, -18, 0, 14),
+					Position = UDim2.fromOffset(10, 42),
+					BackgroundTransparency = 1,
+					Text = initSub,
+					Font = Enum.Font.GothamMedium,
+					TextSize = 9,
+					TextColor3 = Theme.TextSecondary,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+					Parent = card,
+				})
+				return { card = card, stroke = stStroke, val = valLbl, sub = subLbl }
+			end
+
+			local bossStat = MakeStatCard("BOSS :00 TIẾP THEO", "--:--", "Đang quét đồng hồ...", 1)
+			local redStat = MakeStatCard("THÔNG BÁO ĐỎ (SERVER)", "Chưa có sự kiện", "Đang quét Chat Đỏ...", 2)
+
+			-- Helper to build a clean Event Section Card (Boss :00 or Random/Spawn)
+			local function MakeEventSection(titleText, order)
+				local secCard = Create("Frame", {
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundColor3 = Theme.BgCard,
+					BorderSizePixel = 0,
+					LayoutOrder = order,
+					Parent = root,
+				}, {
+					Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+					Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
+					Create("UIPadding", {
+						PaddingLeft = UDim.new(0, 10),
+						PaddingRight = UDim.new(0, 10),
+						PaddingTop = UDim.new(0, 8),
+						PaddingBottom = UDim.new(0, 8),
+					}),
+					Create("UIListLayout", {
+						SortOrder = Enum.SortOrder.LayoutOrder,
+						Padding = UDim.new(0, 6),
+					}),
+				})
+
+				local hdr = Create("Frame", {
+					Size = UDim2.new(1, 0, 0, 20),
+					BackgroundTransparency = 1,
+					LayoutOrder = 1,
+					Parent = secCard,
+				})
+				Create("TextLabel", {
+					Size = UDim2.new(1, -90, 1, 0),
+					BackgroundTransparency = 1,
+					Text = titleText,
+					Font = Enum.Font.GothamBold,
+					TextSize = 11,
+					TextColor3 = Theme.SilverBright,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					Parent = hdr,
+				})
+				local countPill = Create("TextLabel", {
+					Size = UDim2.fromOffset(78, 18),
+					Position = UDim2.new(1, -78, 0.5, -9),
+					BackgroundColor3 = Theme.AccentDeep,
+					Text = "0/0 Xong",
+					Font = Enum.Font.GothamBold,
+					TextSize = 9,
+					TextColor3 = Theme.Accent,
+					Parent = hdr,
+				}, {
+					Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+					Create("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.4 }),
+				})
+
+				local grid = Create("Frame", {
+					Size = UDim2.new(1, 0, 0, 0),
+					AutomaticSize = Enum.AutomaticSize.Y,
+					BackgroundTransparency = 1,
+					LayoutOrder = 2,
+					Parent = secCard,
+				}, {
+					Create("UIGridLayout", {
+						CellSize = UDim2.new(0.488, 0, 0, 40),
+						CellPadding = UDim2.new(0.024, 0, 0, 6),
+						SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
+				})
+
+				return { countPill = countPill, grid = grid }
+			end
+
+			local bossSec = MakeEventSection("Boss Theo Giờ (:00)", 2)
+			local rndSec = MakeEventSection("Sự Kiện Ngẫu Nhiên & Spawn", 3)
+
+			local function RenderTiles(gridFrame, items, emptyText)
+				for _, ch in ipairs(gridFrame:GetChildren()) do
+					if ch:IsA("GuiObject") then ch:Destroy() end
+				end
+				if not items or #items == 0 then
+					Create("Frame", {
+						Size = UDim2.new(1, 0, 0, 34),
+						BackgroundColor3 = Theme.BgInput,
+						BorderSizePixel = 0,
+						Parent = gridFrame,
+					}, {
+						Create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+						Create("TextLabel", {
+							Size = UDim2.fromScale(1, 1),
+							BackgroundTransparency = 1,
+							Text = emptyText,
+							Font = Enum.Font.GothamBold,
+							TextSize = 10,
+							TextColor3 = Theme.Accent,
+						}),
+					})
+					return
+				end
+				for i, item in ipairs(items) do
+					local lvl = item.level or "wait"
+					local isLive = (lvl == "live")
+					local isSoon = (lvl == "soon")
+					local isCd = (lvl == "cd")
+					local badgeBg = isLive and Theme.Accent
+						or (isSoon and Theme.AccentDark)
+						or (isCd and Theme.WarnBg)
+						or Theme.BgElement
+					local badgeTxt = isLive and Theme.SilverBright
+						or (isSoon and Theme.SilverBright)
+						or (isCd and Theme.WarnText)
+						or Theme.TextSecondary
+					local tileStroke = isLive and Theme.Accent
+						or (isCd and Theme.WarnBorder)
+						or Theme.BorderMain
+
+					local tile = Create("Frame", {
+						BackgroundColor3 = isLive and Theme.AccentDeep or Theme.BgInput,
+						BorderSizePixel = 0,
+						ClipsDescendants = true,
+						LayoutOrder = i,
+						Parent = gridFrame,
+					}, {
+						Create("UICorner", { CornerRadius = UDim.new(0, 6) }),
+						Create("UIStroke", { Color = tileStroke, Thickness = 1 }),
+					})
+
+					Create("TextLabel", {
+						Size = UDim2.new(1, -76, 0, 16),
+						Position = UDim2.fromOffset(8, 5),
+						BackgroundTransparency = 1,
+						Text = tostring(item.name or ""),
+						Font = Enum.Font.GothamBold,
+						TextSize = 10,
+						TextColor3 = Theme.TextPrimary,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+						Parent = tile,
+					})
+
+					Create("TextLabel", {
+						Size = UDim2.new(1, -76, 0, 13),
+						Position = UDim2.fromOffset(8, 22),
+						BackgroundTransparency = 1,
+						Text = tostring(item.island or ""),
+						Font = Enum.Font.GothamMedium,
+						TextSize = 9,
+						TextColor3 = Theme.TextMuted,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+						Parent = tile,
+					})
+
+					Create("TextLabel", {
+						Size = UDim2.fromOffset(64, 18),
+						Position = UDim2.new(1, -70, 0.5, -9),
+						BackgroundColor3 = badgeBg,
+						Text = tostring(item.badge or "CHỜ"),
+						Font = Enum.Font.GothamBold,
+						TextSize = 8,
+						TextColor3 = badgeTxt,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+						Parent = tile,
+					}, { Create("UICorner", { CornerRadius = UDim.new(0, 5) }) })
+				end
+			end
+
+			local lastListFP = ""
+
+			return {
+				Update = function(_, tr)
+					if type(tr) ~= "table" then return end
+					-- Update live countdown & red alert cards every tick (lightweight text only)
+					bossStat.val.Text = tostring(tr.bossCountdown or "--:--")
+					bossStat.sub.Text = tostring(tr.bossSub or "")
+					bossStat.stroke.Color = tr.hasBossLive and Theme.Accent or Theme.BorderMain
+					bossStat.val.TextColor3 = tr.hasBossLive and Theme.Accent or Theme.SilverBright
+
+					redStat.val.Text = tostring(tr.redTitle or "Chưa có sự kiện")
+					redStat.sub.Text = tostring(tr.redSub or "")
+					redStat.stroke.Color = tr.hasRedAlert and Theme.Accent or Theme.BorderMain
+					redStat.val.TextColor3 = tr.hasRedAlert and Theme.Accent or Theme.SilverBright
+
+					bossSec.countPill.Text = string.format("%d/%d Xong", tr.bossDone or 0, tr.bossTotal or 0)
+					rndSec.countPill.Text = string.format("%d/%d Xong", tr.rndDone or 0, tr.rndTotal or 0)
+
+					-- Rebuild tiles only when items/badges change
+					local fp = {}
+					for _, it in ipairs(tr.bossItems or {}) do
+						fp[#fp + 1] = "B:" .. tostring(it.name) .. ":" .. tostring(it.badge)
+					end
+					for _, it in ipairs(tr.randomItems or {}) do
+						fp[#fp + 1] = "R:" .. tostring(it.name) .. ":" .. tostring(it.badge)
+					end
+					local joined = table.concat(fp, "|")
+					if joined ~= lastListFP then
+						lastListFP = joined
+						RenderTiles(bossSec.grid, tr.bossItems, "✓ Đã xong toàn bộ Boss :00!")
+						RenderTiles(rndSec.grid, tr.randomItems, "✓ Đã xong toàn bộ Sự Kiện!")
+					end
+				end,
+			}
+		end
+
 		function Section:CreateStatusPill(opts)
 			opts = opts or {}
 			local text = tostring(opts.Text or "Ready")

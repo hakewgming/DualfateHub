@@ -9459,6 +9459,7 @@ function SecretAPI.GetEventTracker()
 
     -- 3. Timed Boss Awakening Quests (:00) Status List
     local bossLines = {}
+    local bossItems = {}
     local bossDoneCount, bossTotalCount = 0, 0
     for _, q in ipairs(HiddenQuests or {}) do
         if q.HintIsland then
@@ -9471,7 +9472,16 @@ function SecretAPI.GetEventTracker()
                 local isActiveBoss = q.BossNames and HasMatchingActiveAwakenedBoss(q)
                 local isHinted = bossName and IsHiddenBossHinted(hint, q.HintIsland, q.BossNames)
                 local tag = isActiveBoss and "[LIVE]" or (isHinted and ("[NEXT " .. fmtHMS(hintSec) .. "]") or "[WAIT :00]")
-                bossLines[#bossLines + 1] = string.format("%s %s (%s)", tag, q.Name, q.Island)
+                local badge = isActiveBoss and "ĐANG NỔ" or (isHinted and ("SẮP RA " .. fmtHMS(hintSec)) or "CHỜ :00")
+                local level = isActiveBoss and "live" or (isHinted and "soon" or "wait")
+                local islDisp = islandAliases[tostring(q.Island)] or tostring(q.Island)
+                bossLines[#bossLines + 1] = string.format("%s %s (%s)", tag, q.Name, islDisp)
+                bossItems[#bossItems + 1] = {
+                    name = tostring(q.Name),
+                    island = islDisp,
+                    badge = badge,
+                    level = level,
+                }
             end
         end
     end
@@ -9480,6 +9490,7 @@ function SecretAPI.GetEventTracker()
 
     -- 4. Random / Spawn / Cooldown Quests Status List
     local randomLines = {}
+    local randomItems = {}
     local rndDoneCount, rndTotalCount = 0, 0
     for _, q in ipairs(HiddenQuests or {}) do
         local isRandom = HiddenPresenceQuests[q.Name] ~= nil
@@ -9493,23 +9504,53 @@ function SecretAPI.GetEventTracker()
                 rndDoneCount += 1
             else
                 local tag = "[WAIT]"
+                local badge = "ĐANG CHỜ"
+                local level = "wait"
                 local annAge = now - (tonumber(announced[q.Name]) or 0)
                 local moment = GetHiddenMoment(q.Name)
                 if q.Name == "Lookout" and (HiddenEvent.lookoutCooldownUntil or 0) > os.time() then
-                    tag = "[CD " .. fmtHMS(HiddenEvent.lookoutCooldownUntil - os.time()) .. "]"
+                    local cd = fmtHMS(HiddenEvent.lookoutCooldownUntil - os.time())
+                    tag = "[CD " .. cd .. "]"
+                    badge = "HỒI " .. cd
+                    level = "cd"
                 elseif annAge >= 0 and annAge < 480 then
                     tag = "[RED CHAT]"
+                    badge = "CHAT ĐỎ"
+                    level = "live"
                 elseif moment and moment.Active ~= false then
                     tag = "[SPAWNED]"
+                    badge = "ĐANG NỔ"
+                    level = "live"
                 elseif (HiddenEvent.skipped[q.Name] or 0) > now then
-                    tag = "[SKIP " .. fmtHMS(HiddenEvent.skipped[q.Name] - now) .. "]"
+                    local sk = fmtHMS(HiddenEvent.skipped[q.Name] - now)
+                    tag = "[SKIP " .. sk .. "]"
+                    badge = "BỎ QUA " .. sk
+                    level = "cd"
                 end
-                randomLines[#randomLines + 1] = string.format("%s %s (%s)", tag, q.Name, q.Island)
+                local islDisp = islandAliases[tostring(q.Island)] or tostring(q.Island)
+                randomLines[#randomLines + 1] = string.format("%s %s (%s)", tag, q.Name, islDisp)
+                randomItems[#randomItems + 1] = {
+                    name = tostring(q.Name),
+                    island = islDisp,
+                    badge = badge,
+                    level = level,
+                }
             end
         end
     end
     local randomListText = string.format("Random & Spawn (%d/%d Done):\n", rndDoneCount, rndTotalCount)
         .. (#randomLines > 0 and table.concat(randomLines, "\n") or "All Random/Spawn quests completed!")
+
+    local bossCountdown = (bossName and bossName ~= "" and bossName ~= "nil")
+        and (hasActiveEvent and "ĐANG NỔ!" or fmtHMS(hintSec))
+        or fmtHMS(secToTopHour)
+    local bossSub = (bossName and bossName ~= "" and bossName ~= "nil")
+        and (bossName .. " • " .. (islandAliases[tostring(hint.Island or "")] or tostring(hint.Island or "?")))
+        or "Gặp Secret Master lúc :50"
+    local redTitle = (#redItems > 0) and tostring(redItems[1].name) or "Chưa có sự kiện"
+    local redSub = (#redItems > 0)
+        and ("Vừa nổ " .. tostring(redItems[1].age) .. " giây trước")
+        or "Đang tự động quét Chat Đỏ"
 
     return {
         pillText = pillText,
@@ -9518,6 +9559,18 @@ function SecretAPI.GetEventTracker()
         redChatText = redChatText,
         bossListText = bossListText,
         randomListText = randomListText,
+        bossCountdown = bossCountdown,
+        bossSub = bossSub,
+        hasBossLive = hasActiveEvent,
+        redTitle = redTitle,
+        redSub = redSub,
+        hasRedAlert = (#redItems > 0),
+        bossDone = bossDoneCount,
+        bossTotal = bossTotalCount,
+        bossItems = bossItems,
+        rndDone = rndDoneCount,
+        rndTotal = rndTotalCount,
+        randomItems = randomItems,
     }
 end
 
