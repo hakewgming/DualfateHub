@@ -3197,11 +3197,13 @@ do
 		return v304 ~= nil and v304.Visible == true
 	end
 	local function v305()
+		local parts = {}
 		local mainQuest = v296("Quest")
 		if mainQuest and mainQuest.Visible then
-			local titleObj = v296("Quest", "Container", "QuestTitle", "Title")
-			if titleObj and titleObj.Text and titleObj.Text ~= "" then
-				return tostring(titleObj.Text)
+			for _, desc in ipairs(mainQuest:GetDescendants()) do
+				if desc:IsA("TextLabel") and desc.Visible and desc.Text and desc.Text ~= "" then
+					parts[#parts + 1] = tostring(desc.Text)
+				end
 			end
 		end
 
@@ -3209,18 +3211,16 @@ do
 		if TrackedQuestFrame and TrackedQuestFrame.Enabled then
 			local Frame = TrackedQuestFrame:FindFirstChild("Frame")
 			if Frame and Frame.Visible then
-				local header = Frame:FindFirstChild("header")
-				local textLabel = header and header:FindFirstChild("textLabel")
-				if textLabel then
-					if textLabel:IsA("TextLabel") and textLabel.Text ~= "" then
-						return tostring(textLabel.Text)
-					end
-					local inner = textLabel:FindFirstChild("textLabel")
-					if inner and inner:IsA("TextLabel") and inner.Text ~= "" then
-						return tostring(inner.Text)
+				for _, desc in ipairs(Frame:GetDescendants()) do
+					if desc:IsA("TextLabel") and desc.Visible and desc.Text and desc.Text ~= "" then
+						parts[#parts + 1] = tostring(desc.Text)
 					end
 				end
 			end
+		end
+
+		if #parts > 0 then
+			return table.concat(parts, " | ")
 		end
 
 		local Quest = v296("Quest", "Container", "QuestTitle", "Title")
@@ -3241,7 +3241,6 @@ do
 
 		local v312 = v305()
 		if v312 == "" then
-			-- Quest UI is visible even if title label hasn't populated yet
 			return true
 		end
 
@@ -3279,6 +3278,46 @@ do
 		until v318 <= os.clock()
 
 		return v311(p68)
+	end
+
+	local FallbackMobSpawns = {
+		["galley captain"] = CFrame.new(5677, 58, 4928),
+		["galley pirate"] = CFrame.new(5557, 58, 3998),
+		["water fighter"] = CFrame.new(-3352, 285, -10534),
+		["sea soldier"] = CFrame.new(-3028, 255, -9777),
+	}
+
+	local function FindAliveTarget(mobLower)
+		for _, enemy in ipairs(workspace.Enemies:GetChildren()) do
+			if string.find(string.lower(enemy.Name), mobLower, 1, true) and t9.Alive(enemy) and enemy:FindFirstChild("HumanoidRootPart") then
+				return enemy
+			end
+		end
+		return nil
+	end
+
+	local function FlyUntilArrivedOrMobFound(targetCF, mobLower)
+		if not targetCF then return end
+		local char = plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
+
+		if (hrp.Position - targetCF.Position).Magnitude > 25 then
+			local tw = _tp(targetCF)
+			local deadline = os.clock() + 12
+			while _G.Level and hrp.Parent and os.clock() < deadline do
+				if FindAliveTarget(mobLower) then
+					break
+				end
+				if (hrp.Position - targetCF.Position).Magnitude <= 30 then
+					break
+				end
+				if tw and tw.PlaybackState ~= Enum.PlaybackState.Playing then
+					break
+				end
+				task.wait(0.15)
+			end
+		end
 	end
 
 	task.spawn(function()
@@ -3375,11 +3414,11 @@ do
 								if v331 then
 									local dist = (HumanoidRootPart.Position - v331.Position).Magnitude
 									if dist > 20 then
-										_tp(v331)
-										local waitDeadline = os.clock() + 4
+										local tw = _tp(v331)
+										local waitDeadline = os.clock() + 10
 										repeat
 											task.wait(0.15)
-										until not _G.Level or not HumanoidRootPart.Parent or (HumanoidRootPart.Position - v331.Position).Magnitude <= 20 or os.clock() >= waitDeadline
+										until not _G.Level or not HumanoidRootPart.Parent or (HumanoidRootPart.Position - v331.Position).Magnitude <= 20 or (tw and tw.PlaybackState ~= Enum.PlaybackState.Playing) or os.clock() >= waitDeadline
 									end
 									if _G.Level and HumanoidRootPart.Parent and (HumanoidRootPart.Position - v331.Position).Magnitude <= 28 then
 										Quest = v313(v329[3], v329[2], v329[5] or v329[1])
@@ -3396,19 +3435,12 @@ do
 							local v332 = tostring(v329[1])
 							local v332Lower = string.lower(v332)
 							Mon = v332
-							local v333 = false
-							local targetEnemy = nil
-
-							for _, enemy in ipairs(workspace.Enemies:GetChildren()) do
-								if string.find(string.lower(enemy.Name), v332Lower, 1, true) and t9.Alive(enemy) and enemy:FindFirstChild("HumanoidRootPart") then
-									targetEnemy = enemy
-									break
-								end
-							end
+							local targetEnemy = FindAliveTarget(v332Lower)
 
 							if targetEnemy then
-								v333 = true
-
+								if not _G.SelectWeapon then
+									pcall(weaponSc, "Melee")
+								end
 								while _G.Level and targetEnemy and targetEnemy.Parent do
 									local hum = targetEnemy:FindFirstChildOfClass("Humanoid")
 									local hrp = targetEnemy:FindFirstChild("HumanoidRootPart")
@@ -3420,31 +3452,42 @@ do
 									end
 									Mon = v332
 									PosMon = hrp.Position
+									if not _G.SelectWeapon then
+										pcall(weaponSc, "Melee")
+									end
 									t9.Kill(targetEnemy, _G.Level)
 									task.wait(Sec)
 								end
+								return
 							end
 
-							if not v333 then
-								for _, repMob in ipairs(replicated:GetChildren()) do
-									if string.find(string.lower(repMob.Name), v332Lower, 1, true) and t9.Alive(repMob) and repMob:FindFirstChild("HumanoidRootPart") then
-										v333 = true
-										_tp(repMob.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0))
-										break
-									end
+							-- Not in workspace.Enemies yet: check ReplicatedStorage, EnemySpawns, or Fallback coords and fly smoothly without cancelling tween!
+							local targetSpawnCF = nil
+							for _, repMob in ipairs(replicated:GetChildren()) do
+								if string.find(string.lower(repMob.Name), v332Lower, 1, true) and t9.Alive(repMob) and repMob:FindFirstChild("HumanoidRootPart") then
+									targetSpawnCF = repMob.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0)
+									break
 								end
 							end
 
-							if not v333 then
+							if not targetSpawnCF then
 								local enemySpawns = workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("EnemySpawns")
 								if enemySpawns then
 									for _, sp in ipairs(enemySpawns:GetChildren()) do
 										if string.find(string.lower(sp.Name), v332Lower, 1, true) then
-											_tp(sp.CFrame * CFrame.new(0, 20, 0))
+											targetSpawnCF = sp.CFrame * CFrame.new(0, 20, 0)
 											break
 										end
 									end
 								end
+							end
+
+							if not targetSpawnCF and FallbackMobSpawns[v332Lower] then
+								targetSpawnCF = FallbackMobSpawns[v332Lower]
+							end
+
+							if targetSpawnCF then
+								FlyUntilArrivedOrMobFound(targetSpawnCF, v332Lower)
 							end
 						end
 					end)
