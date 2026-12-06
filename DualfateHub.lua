@@ -3176,15 +3176,20 @@ do
 	end
 	local function v301(...)
 		if select("#", ...) == 1 and select(1, ...) == "Quest" then
+			local mainQuest = v296("Quest")
+			if mainQuest and mainQuest.Visible == true then
+				return true
+			end
+
 			local TrackedQuestFrame = game.Players.LocalPlayer.PlayerGui:FindFirstChild("TrackedQuestFrame")
-
-			if TrackedQuestFrame then
+			if TrackedQuestFrame and TrackedQuestFrame.Enabled then
 				local Frame = TrackedQuestFrame:FindFirstChild("Frame")
-
-				if Frame then
-					return TrackedQuestFrame.Enabled and Frame.Visible
+				if not Frame or Frame.Visible then
+					return true
 				end
 			end
+
+			return false
 		end
 
 		local v304 = v296(...)
@@ -3192,24 +3197,34 @@ do
 		return v304 ~= nil and v304.Visible == true
 	end
 	local function v305()
+		local mainQuest = v296("Quest")
+		if mainQuest and mainQuest.Visible then
+			local titleObj = v296("Quest", "Container", "QuestTitle", "Title")
+			if titleObj and titleObj.Text and titleObj.Text ~= "" then
+				return tostring(titleObj.Text)
+			end
+		end
+
 		local TrackedQuestFrame = game.Players.LocalPlayer.PlayerGui:FindFirstChild("TrackedQuestFrame")
-
-		if TrackedQuestFrame then
+		if TrackedQuestFrame and TrackedQuestFrame.Enabled then
 			local Frame = TrackedQuestFrame:FindFirstChild("Frame")
-
 			if Frame and Frame.Visible then
 				local header = Frame:FindFirstChild("header")
 				local textLabel = header and header:FindFirstChild("textLabel")
-
-				if textLabel and textLabel:IsA("TextLabel") then
-					return tostring(textLabel.Text)
+				if textLabel then
+					if textLabel:IsA("TextLabel") and textLabel.Text ~= "" then
+						return tostring(textLabel.Text)
+					end
+					local inner = textLabel:FindFirstChild("textLabel")
+					if inner and inner:IsA("TextLabel") and inner.Text ~= "" then
+						return tostring(inner.Text)
+					end
 				end
 			end
 		end
 
 		local Quest = v296("Quest", "Container", "QuestTitle", "Title")
-
-		if Quest then
+		if Quest and Quest.Text then
 			return tostring(Quest.Text)
 		end
 
@@ -3225,12 +3240,12 @@ do
 		end
 
 		local v312 = v305()
-
 		if v312 == "" then
-			return false
+			-- Quest UI is visible even if title label hasn't populated yet
+			return true
 		end
 
-		return string.find(string.lower(v312), string.lower(p65), 1, true) ~= nil
+		return string.find(string.lower(v312), string.lower(tostring(p65)), 1, true) ~= nil
 	end
 	local function v313(p66, p67, p68)
 		if v311(p68) then
@@ -3260,7 +3275,7 @@ do
 				return true
 			end
 
-			task.wait(0.25)
+			task.wait(0.2)
 		until v318 <= os.clock()
 
 		return v311(p68)
@@ -3282,9 +3297,6 @@ do
 
 						local Value = plr.Data.Level.Value
 						local v323 = v293()
-
-						v301("Quest")
-						v305()
 
 						if World3 and Value >= 2600 and not (v323 or u287 or u286) then
 							u287 = true
@@ -3347,13 +3359,10 @@ do
 								return
 							end
 
-							local Quest = v301("Quest")
+							local hasAnyQuest = v301("Quest")
+							local Quest = hasAnyQuest and v311(v329[5] or v329[1]) or false
 
-							if Quest then
-								Quest = v311(v329[5] or v329[1])
-							end
-
-							if v301("Quest") and not Quest then
+							if hasAnyQuest and not Quest then
 								replicated.Remotes.CommF_:InvokeServer("AbandonQuest")
 								task.wait(0.2)
 
@@ -3364,92 +3373,76 @@ do
 								local v331 = v329[6]
 
 								if v331 then
-									_tp(v331)
-									task.wait(2)
-
-									if (HumanoidRootPart.Position - v331.Position).Magnitude <= 10 then
-										v313(v329[3], v329[2], v329[5] or v329[1])
+									local dist = (HumanoidRootPart.Position - v331.Position).Magnitude
+									if dist > 20 then
+										_tp(v331)
+										local waitDeadline = os.clock() + 4
+										repeat
+											task.wait(0.15)
+										until not _G.Level or not HumanoidRootPart.Parent or (HumanoidRootPart.Position - v331.Position).Magnitude <= 20 or os.clock() >= waitDeadline
+									end
+									if _G.Level and HumanoidRootPart.Parent and (HumanoidRootPart.Position - v331.Position).Magnitude <= 28 then
+										Quest = v313(v329[3], v329[2], v329[5] or v329[1])
 									end
 								else
-									v313(v329[3], v329[2], v329[5] or v329[1])
+									Quest = v313(v329[3], v329[2], v329[5] or v329[1])
 								end
 
-								return
+								if not Quest then
+									return
+								end
 							end
 
-							local v332 = v329[1]
+							local v332 = tostring(v329[1])
+							local v332Lower = string.lower(v332)
+							Mon = v332
 							local v333 = false
-							local v334, v335, v336 = pairs(workspace.Enemies:GetChildren())
-							local v337 = geniter(v334, v335, v336)
-							local exitTo
-							local v339
+							local targetEnemy = nil
 
-							while true do
-								local v340 = table.pack(v337())
-
-								if not v340[1] then
-									break
-								end
-
-								v339 = v340[3]
-
-								if string.find(v339.Name, v332) and t9.Alive(v339) then
-									exitTo = 1
-
+							for _, enemy in ipairs(workspace.Enemies:GetChildren()) do
+								if string.find(string.lower(enemy.Name), v332Lower, 1, true) and t9.Alive(enemy) and enemy:FindFirstChild("HumanoidRootPart") then
+									targetEnemy = enemy
 									break
 								end
 							end
 
-							if exitTo == 1 then
+							if targetEnemy then
 								v333 = true
 
-								while true do
+								while _G.Level and targetEnemy and targetEnemy.Parent do
+									local hum = targetEnemy:FindFirstChildOfClass("Humanoid")
+									local hrp = targetEnemy:FindFirstChild("HumanoidRootPart")
+									if not hum or hum.Health <= 0 or not hrp then
+										break
+									end
+									if not v301("Quest") then
+										break
+									end
+									Mon = v332
+									PosMon = hrp.Position
+									t9.Kill(targetEnemy, _G.Level)
 									task.wait(Sec)
-									_tp(v339.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0))
-									t9.Kill(v339, _G.Level)
+								end
+							end
 
-									if v301("Quest") then
-										if not _G.Level or not v339.Parent or v339.Humanoid.Health <= 0 then
-											break
-										end
-									else
+							if not v333 then
+								for _, repMob in ipairs(replicated:GetChildren()) do
+									if string.find(string.lower(repMob.Name), v332Lower, 1, true) and t9.Alive(repMob) and repMob:FindFirstChild("HumanoidRootPart") then
+										v333 = true
+										_tp(repMob.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0))
 										break
 									end
 								end
 							end
 
 							if not v333 then
-								local v341, v342, v343 = pairs(replicated:GetChildren())
-								local v344 = geniter(v341, v342, v343)
-
-								while true do
-									local v345 = table.pack(v344())
-
-									if not v345[1] then
-										break
-									end
-
-									local v346 = v345[3]
-
-									if string.find(v346.Name, v332) then
-										if t9.Alive(v346) then
-											v333 = true
-											_tp(v346.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0))
-
+								local enemySpawns = workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("EnemySpawns")
+								if enemySpawns then
+									for _, sp in ipairs(enemySpawns:GetChildren()) do
+										if string.find(string.lower(sp.Name), v332Lower, 1, true) then
+											_tp(sp.CFrame * CFrame.new(0, 20, 0))
 											break
 										end
-									end
-								end
-							end
-
-							if not v333 then
-								local v347, v348, v349 = pairs(workspace._WorldOrigin.EnemySpawns:GetChildren())
-
-								for _, v1 in v347, v348, v349 do
-									if string.find(v1.Name, v332) then
-										_tp(v1.CFrame * CFrame.new(0, 20, 0))
-
-										break
 									end
 								end
 							end
