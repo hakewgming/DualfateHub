@@ -8135,8 +8135,24 @@ local function TryNeededAwakenedHold(progress)
     if HiddenGoToIsland(quest.Island) then
         local island = GetHiddenIsland(quest.Island)
         local world = island and island.World
-        if world then
-            HiddenHold(world.CFrame * CFrame.new(0, 30, 0))
+        local baseCF = nil
+        if typeof(world) == "CFrame" then
+            baseCF = world
+        elseif typeof(world) == "Vector3" then
+            baseCF = CFrame.new(world)
+        elseif typeof(world) == "Instance" then
+            if world:IsA("BasePart") then
+                baseCF = world.CFrame
+            elseif world:IsA("Model") then
+                baseCF = world:GetPivot()
+            end
+        elseif type(world) == "table" and typeof(world.CFrame) == "CFrame" then
+            baseCF = world.CFrame
+        elseif type(world) == "table" and typeof(world.Position) == "Vector3" then
+            baseCF = CFrame.new(world.Position)
+        end
+        if baseCF then
+            HiddenHold(baseCF * CFrame.new(0, 30, 0))
         end
     end
 

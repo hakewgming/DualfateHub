@@ -1735,7 +1735,7 @@ function Library:CreateWindow(config)
 					Size = UDim2.fromOffset(18, 34),
 					Position = UDim2.new(1, -22, 0, 0),
 					BackgroundTransparency = 1,
-					Text = "▾",
+					Text = "v",
 					Font = Enum.Font.GothamBold,
 					TextSize = 12,
 					TextColor3 = Theme.Accent,
@@ -1827,7 +1827,7 @@ function Library:CreateWindow(config)
 								isOpen = false
 								tray.Visible = false
 								tray.Size = UDim2.new(1, -12, 0, 0)
-								arrow.Text = "▾"
+								arrow.Text = "v"
 								RebuildOptions()
 								if callback then
 									task.spawn(callback, selected)
@@ -1847,11 +1847,11 @@ function Library:CreateWindow(config)
 						local trayHeight = math.min(#values * 27 + 12, 145)
 						tray.Visible = true
 						tray.Size = UDim2.new(1, -12, 0, trayHeight)
-						arrow.Text = "▴"
+						arrow.Text = "^"
 					else
 						tray.Visible = false
 						tray.Size = UDim2.new(1, -12, 0, 0)
-						arrow.Text = "▾"
+						arrow.Text = "v"
 					end
 				end)
 
