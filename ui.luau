@@ -1190,10 +1190,15 @@ function Library:CreateWindow(config)
 		ScrollBarImageColor3 = Theme.Accent,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+		ClipsDescendants = true,
 		Visible = false,
 		Parent = body,
 	}, {
-		Create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8) }),
+		Create("UIGridLayout", {
+			CellSize = UDim2.new(0.485, 0, 0, 54),
+			CellPadding = UDim2.new(0.03, 0, 0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
 		Create("UIPadding", {
 			PaddingLeft = UDim.new(0, 14),
 			PaddingRight = UDim.new(0, 14),
@@ -1286,46 +1291,52 @@ function Library:CreateWindow(config)
 		}),
 	})
 
-	-- Decorative Cyber Blades & Twin Eclipse on right side of banner
+	-- Faded Eclipse Halo behind Crossed Glowing Cyber Blades (45 / -45)
 	Create("Frame", {
-		Size = UDim2.fromOffset(110, 110),
+		Name = "EclipseHalo",
+		Size = UDim2.fromOffset(88, 88),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -68, 0.5, 0),
-		BackgroundTransparency = 1,
+		Position = UDim2.new(1, -72, 0.5, 0),
+		BackgroundColor3 = Theme.Accent,
+		BackgroundTransparency = 0.92,
+		BorderSizePixel = 0,
+		ZIndex = 1,
 		Parent = banner,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 2, Transparency = 0.65 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.6, Transparency = 0.78 }),
 	})
+
 	Create("Frame", {
-		Size = UDim2.fromOffset(76, 76),
+		Name = "CyberBladeA",
+		Size = UDim2.fromOffset(108, 3),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -68, 0.5, 0),
-		BackgroundTransparency = 1,
-		Parent = banner,
-	}, {
-		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.AccentNeon, Thickness = 1.5, Transparency = 0.65 }),
-	})
-	Create("Frame", {
-		Size = UDim2.fromOffset(130, 3),
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -68, 0.5, 0),
+		Position = UDim2.new(1, -72, 0.5, 0),
 		Rotation = 45,
 		BackgroundColor3 = Theme.AccentNeon,
-		BackgroundTransparency = 0.55,
+		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
+		ZIndex = 2,
 		Parent = banner,
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.4 }),
 	})
+
 	Create("Frame", {
-		Size = UDim2.fromOffset(130, 3),
+		Name = "CyberBladeB",
+		Size = UDim2.fromOffset(108, 3),
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -68, 0.5, 0),
+		Position = UDim2.new(1, -72, 0.5, 0),
 		Rotation = -45,
-		BackgroundColor3 = Theme.Accent,
-		BackgroundTransparency = 0.55,
+		BackgroundColor3 = Theme.AccentNeon,
+		BackgroundTransparency = 0.25,
 		BorderSizePixel = 0,
+		ZIndex = 2,
 		Parent = banner,
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.5, Transparency = 0.4 }),
 	})
 
 	local dashAvatar = Create("ImageLabel", {
@@ -1485,30 +1496,34 @@ function Library:CreateWindow(config)
 		}),
 	})
 
-	-- Sub-Page Container (Slides in from right when a Category card is tapped)
+	-- Sub-Page Container (Strictly hides GridView to prevent any UI bleed-through)
 	local detailView = Create("Frame", {
 		Name = "DetailView",
 		Size = UDim2.fromScale(1, 1),
-		Position = UDim2.fromScale(1, 0),
+		Position = UDim2.fromScale(0, 0),
 		BackgroundTransparency = 1,
+		ClipsDescendants = true,
 		Visible = false,
 		Parent = featuresPage,
 	})
 
-	local breadcrumbBar = Create("Frame", {
+	-- Single compact 32px row combining [< Quay lại] + horizontal Sub-Tabs
+	local detailTopRow = Create("Frame", {
+		Name = "DetailTopRow",
 		Size = UDim2.new(1, -28, 0, 32),
 		Position = UDim2.fromOffset(14, 8),
 		BackgroundTransparency = 1,
+		ClipsDescendants = true,
 		Parent = detailView,
 	})
 
 	local backBtn = Create("TextButton", {
-		Size = UDim2.fromOffset(86, 28),
+		Size = UDim2.fromOffset(82, 28),
 		Position = UDim2.fromOffset(0, 2),
 		BackgroundColor3 = Theme.BgCard,
 		Text = "",
 		AutoButtonColor = false,
-		Parent = breadcrumbBar,
+		Parent = detailTopRow,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
 		Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
@@ -1534,30 +1549,17 @@ function Library:CreateWindow(config)
 	})
 	BindText(backLbl, "Back")
 
-	local breadcrumbLbl = Create("TextLabel", {
-		Size = UDim2.new(1, -98, 1, 0),
-		Position = UDim2.fromOffset(96, 0),
-		BackgroundTransparency = 1,
-		Text = "",
-		Font = Enum.Font.GothamBold,
-		TextSize = 11,
-		TextColor3 = Theme.AccentNeon,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		TextTruncate = Enum.TextTruncate.AtEnd,
-		Parent = breadcrumbBar,
-	})
-
 	local subTabsBar = Create("ScrollingFrame", {
 		Name = "SubTabsBar",
-		Size = UDim2.new(1, -28, 0, 30),
-		Position = UDim2.fromOffset(14, 44),
+		Size = UDim2.new(1, -90, 0, 30),
+		Position = UDim2.fromOffset(90, 1),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 0,
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.X,
 		ScrollingDirection = Enum.ScrollingDirection.X,
-		Parent = detailView,
+		Parent = detailTopRow,
 	}, {
 		Create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal,
@@ -1568,11 +1570,20 @@ function Library:CreateWindow(config)
 
 	local subPagesHolder = Create("Frame", {
 		Name = "SubPagesHolder",
-		Size = UDim2.new(1, 0, 1, -80),
-		Position = UDim2.fromOffset(0, 80),
+		Size = UDim2.new(1, 0, 1, -46),
+		Position = UDim2.fromOffset(0, 46),
 		BackgroundTransparency = 1,
+		ClipsDescendants = true,
 		Parent = detailView,
 	})
+
+	local activeDropdownCloseFn = nil
+	local function CloseActiveDropdown()
+		if activeDropdownCloseFn then
+			pcall(activeDropdownCloseFn)
+			activeDropdownCloseFn = nil
+		end
+	end
 
 	local categories = {}
 	local activeCategory = nil
@@ -1586,25 +1597,23 @@ function Library:CreateWindow(config)
 	}
 
 	local function CloseCategoryDetail()
+		CloseActiveDropdown()
 		activeCategory = nil
+		detailView.Visible = false
 		gridView.Visible = true
-		Tween(gridView, 0.22, { Position = UDim2.fromScale(0, 0) })
-		local tw = Tween(detailView, 0.22, { Position = UDim2.fromScale(1, 0) })
-		task.delay(0.22, function()
-			if not activeCategory then detailView.Visible = false end
-		end)
+		gridView.Position = UDim2.fromScale(0, 0)
 	end
 
 	backBtn.MouseButton1Click:Connect(CloseCategoryDetail)
 
 	local function OpenCategoryDetail(catObj)
+		CloseActiveDropdown()
 		if catObj._isInfoTab then
 			SwitchTopNav("INFO")
 			return
 		end
 		SwitchTopNav("FEATURES")
 		activeCategory = catObj
-		breadcrumbLbl.Text = string.upper(T("FEATURES") .. " > " .. T(catObj._name))
 
 		-- Hide all sub-tab pills and sub-pages from other categories
 		for _, c in ipairs(categories) do
@@ -1620,17 +1629,11 @@ function Library:CreateWindow(config)
 			catObj:_selectSection(catObj._sections[1])
 		end
 
+		-- Strictly hide GridView so it never bleeds through behind DetailView
+		gridView.Visible = false
 		detailView.Visible = true
-		detailView.Position = UDim2.fromScale(1, 0)
-		Tween(gridView, 0.22, { Position = UDim2.fromScale(-0.35, 0) })
-		Tween(detailView, 0.22, { Position = UDim2.fromScale(0, 0) })
+		detailView.Position = UDim2.fromScale(0, 0)
 	end
-
-	table.insert(i18nCallbacks, function()
-		if activeCategory then
-			breadcrumbLbl.Text = string.upper(T("FEATURES") .. " > " .. T(activeCategory._name))
-		end
-	end)
 
 	-- Global Search across Categories & Controls
 	searchInput:GetPropertyChangedSignal("Text"):Connect(function()
@@ -2246,8 +2249,7 @@ function Library:CreateWindow(config)
 			end
 
 			local wrapper = Create("Frame", {
-				Size = UDim2.new(1, 0, 0, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
+				Size = UDim2.new(1, 0, 0, 38),
 				BackgroundColor3 = Theme.BgDropdown,
 				BorderSizePixel = 0,
 				ClipsDescendants = true,
@@ -2258,7 +2260,7 @@ function Library:CreateWindow(config)
 			})
 
 			local headerBtn = Create("TextButton", {
-				Size = UDim2.new(1, 0, 0, 34),
+				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				Text = "",
 				AutoButtonColor = false,
@@ -2267,7 +2269,7 @@ function Library:CreateWindow(config)
 
 			local dropLbl = Create("TextLabel", {
 				Size = UDim2.new(0.54, -12, 1, 0),
-				Position = UDim2.fromOffset(12, 0),
+				Position = UDim2.fromOffset(10, 0),
 				BackgroundTransparency = 1,
 				Text = labelText,
 				Font = Enum.Font.GothamMedium,
@@ -2280,7 +2282,7 @@ function Library:CreateWindow(config)
 			BindText(dropLbl, labelText)
 
 			local valueLabel = Create("TextLabel", {
-				Size = UDim2.new(0.46, -28, 1, 0),
+				Size = UDim2.new(0.46, -24, 1, 0),
 				Position = UDim2.new(0.54, 0, 0, 0),
 				BackgroundTransparency = 1,
 				Text = FormatSelection(),
@@ -2293,43 +2295,56 @@ function Library:CreateWindow(config)
 			})
 
 			local chevron = Create("ImageLabel", {
-				Size = UDim2.fromOffset(14, 14),
+				Size = UDim2.fromOffset(13, 13),
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(1, -15, 0.5, 0),
+				Position = UDim2.new(1, -13, 0.5, 0),
 				BackgroundTransparency = 1,
 				Image = Icons.ChevronDown,
 				ImageColor3 = Theme.Accent,
 				Parent = headerBtn,
 			})
 
+			-- Floating popover tray parented to screenGui so UIGridLayout never clips it
 			local tray = Create("ScrollingFrame", {
-				Size = UDim2.new(1, -12, 0, 0),
-				Position = UDim2.fromOffset(6, 34),
-				BackgroundColor3 = Theme.BgInput,
+				Name = "DropdownPopover",
+				Size = UDim2.fromOffset(220, 0),
+				BackgroundColor3 = Theme.BgDeep,
 				BorderSizePixel = 0,
 				ScrollBarThickness = 2,
 				ScrollBarImageColor3 = Theme.Accent,
 				CanvasSize = UDim2.new(0, 0, 0, 0),
 				AutomaticCanvasSize = Enum.AutomaticSize.Y,
 				Visible = false,
-				Parent = wrapper,
+				ZIndex = 80,
+				Parent = screenGui,
 			}, {
-				Create("UICorner", { CornerRadius = UDim.new(0, 7) }),
+				Create("UICorner", { CornerRadius = UDim.new(0, 8) }),
+				Create("UIStroke", { Color = Theme.Accent, Thickness = 1.2, Transparency = 0.25 }),
 				Create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 3) }),
-				Create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4), PaddingTop = UDim.new(0, 4), PaddingBottom = UDim.new(0, 6) }),
+				Create("UIPadding", { PaddingLeft = UDim.new(0, 5), PaddingRight = UDim.new(0, 5), PaddingTop = UDim.new(0, 5), PaddingBottom = UDim.new(0, 6) }),
 			})
 
 			local isOpen = false
 			local optButtons = {}
 			local function SetOpen(st)
+				if st then
+					CloseActiveDropdown()
+				end
 				isOpen = st
 				if isOpen then
+					local absPos = headerBtn.AbsolutePosition
+					local absSize = headerBtn.AbsoluteSize
+					local h = math.min(#values * 27 + 12, 140)
+					local w = math.max(160, absSize.X)
+					tray.Position = UDim2.fromOffset(absPos.X, absPos.Y + absSize.Y + 4)
+					tray.Size = UDim2.fromOffset(w, h)
 					tray.Visible = true
-					tray.Size = UDim2.new(1, -12, 0, math.min(#values * 27 + 12, 130))
 					Tween(chevron, 0.16, { Rotation = 180 })
+					activeDropdownCloseFn = function()
+						if isOpen then SetOpen(false) end
+					end
 				else
 					tray.Visible = false
-					tray.Size = UDim2.new(1, -12, 0, 0)
 					Tween(chevron, 0.16, { Rotation = 0 })
 				end
 			end
@@ -2586,47 +2601,71 @@ function Library:CreateWindow(config)
 			title = tostring(title or "Section")
 
 			if isInfoTab then
-				-- Render directly as a clean card inside Page 3: INFO
+				-- Compact 2-column Info Card: Emerald Title (12px) + Bright White Value (14px bold)
 				local infoCard = Create("Frame", {
-					Size = UDim2.new(1, 0, 0, 0),
-					AutomaticSize = Enum.AutomaticSize.Y,
+					Size = UDim2.new(1, 0, 0, 54),
 					BackgroundColor3 = Theme.BgCard,
 					BorderSizePixel = 0,
+					ClipsDescendants = true,
 					Parent = infoPage,
 				}, {
 					Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
 					Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
 				})
+
 				local headerLbl = Create("TextLabel", {
-					Size = UDim2.new(1, -20, 0, 26),
-					Position = UDim2.fromOffset(10, 4),
+					Size = UDim2.new(1, -20, 0, 18),
+					Position = UDim2.fromOffset(10, 7),
 					BackgroundTransparency = 1,
 					Text = title,
 					Font = Enum.Font.GothamBold,
-					TextSize = 11,
-					TextColor3 = Theme.AccentNeon,
+					TextSize = 12,
+					TextColor3 = Color3.fromRGB(16, 185, 129), -- #10B981
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = infoCard,
 				})
 				BindText(headerLbl, title)
-				local itemsHolder = Create("Frame", {
-					Size = UDim2.new(1, 0, 0, 0),
-					Position = UDim2.fromOffset(0, 28),
-					AutomaticSize = Enum.AutomaticSize.Y,
+
+				local valLbl = Create("TextLabel", {
+					Size = UDim2.new(1, -20, 0, 22),
+					Position = UDim2.fromOffset(10, 26),
 					BackgroundTransparency = 1,
+					Text = (currentLang == "vi") and "Chưa xuất hiện" or "Not Spawned",
+					Font = Enum.Font.GothamBold,
+					TextSize = 14,
+					TextColor3 = Color3.fromRGB(243, 244, 246), -- #F3F4F6
+					TextXAlignment = Enum.TextXAlignment.Left,
+					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = infoCard,
-				}, {
-					Create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6) }),
-					Create("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 8), PaddingBottom = UDim.new(0, 8) }),
 				})
+
+				local function FormatInfoValue(raw)
+					local s = tostring(raw or "")
+					local trimmed = s:gsub("^%s+", ""):gsub("%s+$", "")
+					local stripped = trimmed:gsub("^[Ss]tatus:%s*", ""):gsub("^Trạng Thái:%s*", "")
+					if stripped == "" then
+						return (currentLang == "vi") and "Chưa xuất hiện" or "Not Spawned"
+					end
+					return T(stripped)
+				end
+
 				local sec = { _title = title, _items = {} }
-				AttachControlMethods(sec, itemsHolder)
+				function sec:CreateLabel(arg1)
+					local initText = (type(arg1) == "table" and arg1.Text) or arg1 or ""
+					valLbl.Text = FormatInfoValue(initText)
+					return {
+						SetText = function(_, newText)
+							valLbl.Text = FormatInfoValue(newText)
+						end,
+					}
+				end
+				sec.AddLabel = sec.CreateLabel
 				table.insert(Category._sections, sec)
 				return sec
 			end
 
-			-- Horizontal Sub-Tab Pill inside DetailView
+			-- Horizontal Sub-Tab Pill inside DetailTopRow (same 32px row as Back button)
 			local pillBtn = Create("TextButton", {
 				Size = UDim2.new(0, 0, 0, 26),
 				AutomaticSize = Enum.AutomaticSize.X,
@@ -2653,6 +2692,20 @@ function Library:CreateWindow(config)
 			})
 			BindText(pillLbl, title)
 
+			-- Sub-Page: 2-Column UIGridLayout (CellSize 0.485 x 38) for controls
+			-- Multi-line status/tracker cards automatically switch to clean vertical list
+			local isTallStatusSection = (title == "Auto Secret Status" or title == "Secret Events & Spawn Tracker")
+			local subLayout = isTallStatusSection
+				and Create("UIListLayout", {
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 7),
+				})
+				or Create("UIGridLayout", {
+					CellSize = UDim2.new(0.485, 0, 0, 38),
+					CellPadding = UDim2.new(0.03, 0, 0, 8),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				})
+
 			local subPage = Create("ScrollingFrame", {
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
@@ -2661,13 +2714,14 @@ function Library:CreateWindow(config)
 				ScrollBarImageColor3 = Theme.Accent,
 				CanvasSize = UDim2.new(0, 0, 0, 0),
 				AutomaticCanvasSize = Enum.AutomaticSize.Y,
+				ClipsDescendants = true,
 				Visible = false,
 				Parent = subPagesHolder,
 			}, {
-				Create("UIListLayout", { SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 7) }),
+				subLayout,
 				Create("UIPadding", {
 					PaddingLeft = UDim.new(0, 14),
-					PaddingRight = UDim.new(0, 16),
+					PaddingRight = UDim.new(0, 14),
 					PaddingTop = UDim.new(0, 4),
 					PaddingBottom = UDim.new(0, 20),
 				}),
@@ -2684,6 +2738,7 @@ function Library:CreateWindow(config)
 			AttachControlMethods(sec, subPage)
 
 			pillBtn.MouseButton1Click:Connect(function()
+				CloseActiveDropdown()
 				Category:_selectSection(sec)
 			end)
 
