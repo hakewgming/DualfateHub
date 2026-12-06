@@ -6140,6 +6140,109 @@ task.wait(2.6)
             end,
         }
 
+        -- [UPGRADED] Skyland Castle (Unexpected Guest) — Lower Skylands Star 3
+        local function ExtractDynamicVaultCode(rawResp, skyCastle, skyInterior)
+            local function find4Digits(val)
+                if type(val) == "number" then
+                    local s = string.format("%04d", math.floor(val))
+                    if #s == 4 then return s end
+                elseif type(val) == "string" then
+                    local code = val:match("(%d%d%d%d)")
+                    if code then return code end
+                elseif type(val) == "table" then
+                    for _, v in pairs(val) do
+                        local found = find4Digits(v)
+                        if found then return found end
+                    end
+                end
+                return nil
+            end
+
+            -- 1. Check server response from ReadLetter
+            local fromResp = find4Digits(rawResp)
+            if fromResp then
+                return fromResp
+            end
+
+            -- 2. Scan Letter / table objects / SurfaceGui / BillboardGui / Attributes inside SkyInterior & SkyCastle
+            local searchRoots = {}
+            if skyInterior then table.insert(searchRoots, skyInterior) end
+            if skyCastle then table.insert(searchRoots, skyCastle) end
+            for _, root in ipairs(searchRoots) do
+                for _, d in ipairs(HiddenGetDescendantsCached(root)) do
+                    if d:IsA("TextLabel") or d:IsA("TextButton") or d:IsA("TextBox") then
+                        local c = find4Digits(d.Text)
+                        if c then return c end
+                    elseif d:IsA("StringValue") or d:IsA("IntValue") or d:IsA("NumberValue") then
+                        local lname = d.Name:lower()
+                        if lname:find("code", 1, true) or lname:find("pin", 1, true) or lname:find("pass", 1, true) or lname:find("vault", 1, true) then
+                            local c = find4Digits(d.Value)
+                            if c then return c end
+                        end
+                    end
+                    local okAttr, attrs = pcall(d.GetAttributes, d)
+                    if okAttr and type(attrs) == "table" then
+                        for k, v in pairs(attrs) do
+                            local lk = tostring(k):lower()
+                            if lk:find("code", 1, true) or lk:find("pin", 1, true) or lk:find("pass", 1, true) or lk:find("vault", 1, true) then
+                                local c = find4Digits(v)
+                                if c then return c end
+                            end
+                        end
+                    end
+                end
+            end
+
+            -- 3. Scan visible PlayerGui dialogue / note popups for 4-digit code
+            local pg = localPlayer and localPlayer:FindFirstChild("PlayerGui")
+            if pg then
+                for _, d in ipairs(pg:GetDescendants()) do
+                    if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Visible and type(d.Text) == "string" and #d.Text > 0 then
+                        local txt = d.Text:lower()
+                        if txt:find("code", 1, true) or txt:find("vault", 1, true) or txt:find("safe", 1, true) or txt:find("combination", 1, true) or txt:find("pin", 1, true) or d.Text:match("^%s*%d%d%d%d%s*$") then
+                            local c = find4Digits(d.Text)
+                            if c then return c end
+                        end
+                    end
+                end
+            end
+
+            return nil
+        end
+
+        local function TryEnterVaultKeypadUI(codeStr)
+            if type(codeStr) ~= "string" or #codeStr ~= 4 then
+                return false
+            end
+            local pg = localPlayer and localPlayer:FindFirstChild("PlayerGui")
+            if not pg then return false end
+            for _, gui in ipairs(pg:GetChildren()) do
+                if gui:IsA("ScreenGui") and gui.Enabled then
+                    local lname = gui.Name:lower()
+                    if lname:find("vault", 1, true) or lname:find("keypad", 1, true) or lname:find("safe", 1, true) or lname:find("code", 1, true) then
+                        local box = gui:FindFirstChildWhichIsA("TextBox", true)
+                        if box and box.Visible then
+                            box.Text = codeStr
+                            for _, btn in ipairs(gui:GetDescendants()) do
+                                if btn:IsA("GuiButton") and btn.Visible then
+                                    local bt = (btn:IsA("TextButton") and btn.Text or ""):lower()
+                                    if bt:find("enter", 1, true) or bt:find("submit", 1, true) or bt:find("confirm", 1, true) or bt:find("open", 1, true) or bt:find("ok", 1, true) then
+                                        if type(getconnections) == "function" then
+                                            for _, conn in ipairs(getconnections(btn.MouseButton1Click)) do
+                                                if conn.Function then pcall(conn.Function) end
+                                            end
+                                        end
+                                        return true
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            return false
+        end
+
         tbl9[24] = {
             Island = "Sky",
             Name = "Unexpected Guest",
@@ -6159,90 +6262,161 @@ task.wait(2.6)
                         arg2.guards = nil
                         arg2.ambushCleared = nil
                         arg2.vaultOpened = nil
+                        arg2.code = nil
+                        arg2.noEnemySince = nil
                     end
                 end)
 
-                local skyCastle = workspace.Map.Sky:FindFirstChild("SkyCastle")
-                if not skyCastle or not arg.Active then
-                    return "Waiting for strangers at the castle", true
+                local skyMap = workspace:FindFirstChild("Map") and workspace.Map:FindFirstChild("Sky")
+                local skyCastle = skyMap and skyMap:FindFirstChild("SkyCastle")
+                if not skyCastle then
+                    return "Waiting for Skyland Castle to load", true
                 end
+
+                local castlePos = skyCastle:GetPivot().Position
                 local skyInterior = skyCastle:FindFirstChild("SkyInterior")
+                local secretDoor = skyCastle:FindFirstChild("SecretDoor")
                 local vault = skyInterior and skyInterior:FindFirstChild("Vault")
+                local chestObj = workspace:FindFirstChild("AngelicVaultChest")
+                    or (skyInterior and skyInterior:FindFirstChild("AngelicVaultChest", true))
+                    or (skyCastle:FindFirstChild("AngelicVaultChest", true))
 
-                if v11.vaultOpened then
-                    local angelicVaultChest = workspace:FindFirstChild("AngelicVaultChest")
-                    angelicVaultChest = angelicVaultChest and angelicVaultChest:GetPivot().Position or vault and vault:GetPivot().Position
-
-                    if angelicVaultChest and HiddenSettle(angelicVaultChest + Vector3.new(0, 3, 5), 10) then
-                        arg:InvokeServer("TakeChest")
-                        HiddenEvent.checked = 0
-                        task.wait(1.5)
+                -- 1. ACTIVATION CHECK: Must have red chat alert, active moment, interior/door unlocked, or enemies inside
+                local announcedRecent = tick() - ((HiddenEvent.announced or {})["Unexpected Guest"] or 0) < 600
+                local doorPrompt = secretDoor and secretDoor:FindFirstChildWhichIsA("ProximityPrompt", true)
+                local hasDoorUnlockable = (doorPrompt and doorPrompt.Enabled) or (secretDoor and v11.cleared)
+                local nearbyEnemy = nil
+                for _, child in ipairs(workspace.Enemies:GetChildren()) do
+                    if IsHiddenTarget(child) and (child:GetPivot().Position - castlePos).Magnitude < 350 then
+                        nearbyEnemy = child
+                        break
                     end
+                end
 
+                local eventActive = arg.Active or announcedRecent or skyInterior ~= nil or chestObj ~= nil or hasDoorUnlockable or nearbyEnemy ~= nil
+                if not eventActive then
+                    return "Waiting for Skyland Castle invasion", true
+                end
+
+                -- 4. COLLECT VAULT CHEST (once vault is open or chest exists)
+                if v11.vaultOpened or chestObj then
+                    local chestPos = (chestObj and chestObj:GetPivot().Position) or (vault and vault:GetPivot().Position)
+                    if chestPos and HiddenSettle(chestPos + Vector3.new(0, 3, 5), 10) then
+                        pcall(function() arg:InvokeServer("TakeChest") end)
+                        local cPrompt = chestObj and chestObj:FindFirstChildWhichIsA("ProximityPrompt", true)
+                        if cPrompt and cPrompt.Enabled then
+                            pcall(HoldHiddenPrompt, cPrompt)
+                        end
+                        local cClick = chestObj and chestObj:FindFirstChildWhichIsA("ClickDetector", true)
+                        if cClick and type(fireclickdetector) == "function" then
+                            pcall(fireclickdetector, cClick)
+                        end
+                        HiddenEvent.checked = 0
+                        task.wait(1.2)
+                    end
                     return "Take the vault treasure"
                 end
 
-                local position = skyCastle:GetPivot().Position
+                -- 2. CLEAR ALL ENEMIES & GUARD WAVES (with 3.5s wave-spawn confirmation delay)
+                if nearbyEnemy then
+                    v11.noEnemySince = nil
+                    KillHiddenEnemy(nearbyEnemy)
+                    return "Clear out the castle intruders"
+                end
 
-                for _, child in ipairs(workspace.Enemies:GetChildren()) do
-                    if IsHiddenTarget(child) and (child:GetPivot().Position - position).Magnitude < 350 then
-                        KillHiddenEnemy(child)
-                        return "Clear out the castle intruders"
+                -- Confirm no new wave spawns for 3.5s before advancing past combat
+                if v11.guards and not v11.ambushCleared then
+                    v11.noEnemySince = v11.noEnemySince or tick()
+                    if tick() - v11.noEnemySince < 3.5 then
+                        return "Checking for remaining castle guard waves"
+                    end
+                    v11.ambushCleared = true
+                elseif not v11.cleared and (announcedRecent or arg.Active) and not skyInterior then
+                    v11.noEnemySince = v11.noEnemySince or tick()
+                    if tick() - v11.noEnemySince >= 3.5 then
+                        v11.cleared = true
+                    else
+                        return "Checking for castle intruders"
                     end
                 end
 
-                if v11.code and v11.ambushCleared and vault then
-                    if HiddenSettle(vault:GetPivot().Position + Vector3.new(0, 3, 6), 12) then
-                        arg:InvokeServer("VaultCodes")
-                        arg:InvokeServer("TryCode", v11.code)
-                        task.wait(1.5)
-                    end
-
-                    return "Open the Angelic Vault (" .. v11.code .. ")"
-                end
-
-                skyInterior = skyInterior and skyInterior:FindFirstChild("Letter")
-
-                if skyInterior and not v11.code then
-                    if HiddenSettle(skyInterior.Position + Vector3.new(0, 3, 3), 8) then
-                        local response = arg:InvokeServer("ReadLetter")
-                        v11.code = type(response) == "string" and response or nil
-                        task.wait(1)
-                    end
-
-                    return "Read the crumpled letter"
-                end
-
-                if v11.code and not v11.guards then
-                    arg:FireServer("CutsceneDone")
-                    arg:FireServer("GuardsOut")
-                    task.wait(2)
-                    return "Wait for the vault guards"
-                end
-
-                local secretDoor = skyCastle:FindFirstChild("SecretDoor")
-
-                if secretDoor and v11.cleared then
-                    local n = 0
-                    local v12 = nil
-
+                -- 3A. BREAK/OPEN ROOF SECRET DOOR TO ENTER INTERIOR
+                if secretDoor and not skyInterior and (v11.cleared or (doorPrompt and doorPrompt.Enabled)) then
+                    local bestPart, bestVol = nil, 0
                     for _, descendant in ipairs(HiddenGetDescendantsCached(secretDoor)) do
-                        if descendant:IsA("BasePart") and descendant.Size.X * descendant.Size.Y * descendant.Size.Z > n then
-                            n = descendant.Size.X * descendant.Size.Y * descendant.Size.Z
-                            v12 = descendant
+                        if descendant:IsA("BasePart") then
+                            local vol = descendant.Size.X * descendant.Size.Y * descendant.Size.Z
+                            if vol > bestVol then
+                                bestVol = vol
+                                bestPart = descendant
+                            end
                         end
                     end
-
-                    if v12 and HiddenSettle(v12.Position + Vector3.new(0, 0, 4), 10) then
-                        arg:FireServer("BreakDoor")
+                    local targetPos = (doorPrompt and doorPrompt.Parent and doorPrompt.Parent:IsA("BasePart") and doorPrompt.Parent.Position)
+                        or (bestPart and bestPart.Position)
+                        or secretDoor:GetPivot().Position
+                    if targetPos and HiddenSettle(targetPos + Vector3.new(0, 2, 4), 10) then
+                        if doorPrompt and doorPrompt.Enabled then
+                            pcall(HoldHiddenPrompt, doorPrompt)
+                        end
+                        pcall(function() arg:FireServer("BreakDoor") end)
                         task.wait(1.5)
                     end
-
                     return "Break the secret door"
                 end
 
-                HiddenGoTo(position + Vector3.new(0, 20, 0), 60)
-                return "Search the castle", true
+                -- 3B. READ DYNAMIC 4-DIGIT CODE FROM TABLE / LETTER INSIDE CASTLE
+                local letterObj = skyInterior and (skyInterior:FindFirstChild("Letter") or skyInterior:FindFirstChild("Note", true))
+                if skyInterior and not v11.code then
+                    -- First check if code is already readable on table SurfaceGui/Attributes
+                    local passiveCode = ExtractDynamicVaultCode(nil, skyCastle, skyInterior)
+                    if passiveCode then
+                        v11.code = passiveCode
+                    elseif letterObj then
+                        local letterPos = letterObj:GetPivot().Position
+                        if HiddenSettle(letterPos + Vector3.new(0, 3, 3), 8) then
+                            local lPrompt = letterObj:FindFirstChildWhichIsA("ProximityPrompt", true)
+                            if lPrompt and lPrompt.Enabled then
+                                pcall(HoldHiddenPrompt, lPrompt)
+                            end
+                            local okRead, response = pcall(function() return arg:InvokeServer("ReadLetter") end)
+                            v11.code = ExtractDynamicVaultCode(okRead and response or nil, skyCastle, skyInterior)
+                            task.wait(1)
+                        end
+                        return "Read the crumpled letter"
+                    end
+                end
+
+                -- Trigger vault guard ambush once code is obtained
+                if v11.code and not v11.guards and not v11.ambushCleared then
+                    pcall(function() arg:FireServer("CutsceneDone") end)
+                    pcall(function() arg:FireServer("GuardsOut") end)
+                    v11.guards = true
+                    v11.noEnemySince = tick()
+                    task.wait(1.5)
+                    return "Wait for the vault guards"
+                end
+
+                -- 3C. ENTER DYNAMIC 4-DIGIT CODE INTO SAFE (VAULT)
+                if v11.code and v11.ambushCleared and vault then
+                    if HiddenSettle(vault:GetPivot().Position + Vector3.new(0, 3, 6), 12) then
+                        local vPrompt = vault:FindFirstChildWhichIsA("ProximityPrompt", true)
+                        if vPrompt and vPrompt.Enabled then
+                            pcall(HoldHiddenPrompt, vPrompt)
+                        end
+                        pcall(function() arg:InvokeServer("VaultCodes") end)
+                        local okTry, tryRes = pcall(function() return arg:InvokeServer("TryCode", tostring(v11.code)) end)
+                        pcall(TryEnterVaultKeypadUI, tostring(v11.code))
+                        if okTry and (tryRes == true or tryRes == "Success" or tryRes == "Opened") then
+                            v11.vaultOpened = true
+                        end
+                        task.wait(1.2)
+                    end
+                    return "Open the Angelic Vault (" .. tostring(v11.code) .. ")"
+                end
+
+                -- Event not ready yet: skip immediately instead of idling on the castle roof
+                return "Waiting for Skyland Castle event", true
             end,
         }
 
@@ -7246,6 +7420,7 @@ if v11.stage == "Pickup" and v11.pickup then
         { "dark energy", "Frozen Defense" },
         { "alarm has sounded", "Fortress Under Fire" },
         { "bell shimmers", "Echoes Through the Clouds" },
+        { "enemies have invaded the skyland castle", "Unexpected Guest" },
         { "skyland castle", "Unexpected Guest" },
         { "sewer", "Sewer Gangs" },
         { "clouds", "The Clown's Jewels" },
