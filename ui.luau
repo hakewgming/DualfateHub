@@ -196,42 +196,42 @@ function Library:SetLanguage(lang)
 end
 
 -- ============================================================================
--- 2. DESIGN SYSTEM: CYBER BLADE & TWIN ECLIPSE
+-- 2. DESIGN SYSTEM: CINEMATIC AAA × DARK LUXURY × CRIMSON ENERGY
 -- ============================================================================
 local Theme = {
-	BgDeep = Color3.fromRGB(10, 11, 13),         -- #0A0B0D Carbon Black
-	BgWindow = Color3.fromRGB(17, 19, 24),       -- #111318 Carbon Gradient End
-	BgIsland = Color3.fromRGB(8, 8, 10),         -- #08080A
-	BgCard = Color3.fromRGB(19, 21, 26),         -- #13151A Dark Titanium
-	BgDropdown = Color3.fromRGB(21, 24, 30),     -- #15181E
-	BgElement = Color3.fromRGB(24, 27, 34),      -- #181B22
-	BgElementHover = Color3.fromRGB(31, 35, 44), -- #1F232C
-	BgInput = Color3.fromRGB(14, 16, 20),        -- #0E1014
+	BgDeep = Color3.fromRGB(8, 9, 13),           -- #08090D Obsidian Black
+	BgWindow = Color3.fromRGB(17, 19, 27),       -- #11131B Secondary Background
+	BgIsland = Color3.fromRGB(8, 9, 13),         -- #08090D
+	BgCard = Color3.fromRGB(26, 29, 39),         -- #1A1D27 Premium Card
+	BgDropdown = Color3.fromRGB(22, 25, 34),     -- #161922
+	BgElement = Color3.fromRGB(32, 36, 48),      -- #202430
+	BgElementHover = Color3.fromRGB(38, 43, 58), -- #262B3A
+	BgInput = Color3.fromRGB(14, 16, 23),        -- #0E1017
 
-	BorderMain = Color3.fromRGB(38, 42, 52),     -- #262A34 Dark Metallic Silver
-	BorderSoft = Color3.fromRGB(50, 56, 70),     -- #323846
+	BorderMain = Color3.fromRGB(42, 46, 61),     -- #2A2E3D Metallic Border
+	BorderSoft = Color3.fromRGB(53, 59, 78),     -- #353B4E
 
-	Accent = Color3.fromRGB(255, 42, 75),        -- #FF2A4B Neon Red LED
-	AccentNeon = Color3.fromRGB(255, 42, 75),    -- #FF2A4B Neon Red LED
-	AccentDark = Color3.fromRGB(159, 18, 57),    -- #9F1239 Deep Crimson
-	AccentDeep = Color3.fromRGB(59, 10, 24),     -- #3B0A18 Dark Crimson Fill
+	Accent = Color3.fromRGB(229, 45, 80),        -- #E52D50 Primary Crimson Accent
+	AccentNeon = Color3.fromRGB(255, 82, 109),   -- #FF526D Energy Accent
+	AccentDark = Color3.fromRGB(155, 28, 54),    -- #9B1C36 Deep Crimson
+	AccentDeep = Color3.fromRGB(54, 13, 24),     -- #360D18 Dark Crimson Surface
 
-	Silver = Color3.fromRGB(226, 232, 240),      -- #E2E8F0 Metallic Silver
-	SilverBright = Color3.fromRGB(248, 250, 252),-- #F8FAFC Bright Metallic Silver
+	Silver = Color3.fromRGB(220, 224, 234),      -- Metallic Silver
+	SilverBright = Color3.fromRGB(244, 246, 250),-- #F4F6FA Primary Bright
 
 	ErrorBg = Color3.fromRGB(48, 16, 24),
-	ErrorBorder = Color3.fromRGB(255, 42, 75),
+	ErrorBorder = Color3.fromRGB(229, 45, 80),
 	ErrorText = Color3.fromRGB(254, 202, 202),
 	WarnBg = Color3.fromRGB(46, 36, 16),
 	WarnBorder = Color3.fromRGB(245, 158, 11),
 	WarnText = Color3.fromRGB(253, 230, 138),
 
-	ToggleOff = Color3.fromRGB(38, 42, 52),      -- #262A34
-	Knob = Color3.fromRGB(248, 250, 252),        -- #F8FAFC Bright White-Silver
+	ToggleOff = Color3.fromRGB(42, 46, 61),      -- #2A2E3D
+	Knob = Color3.fromRGB(244, 246, 250),        -- #F4F6FA
 
-	TextPrimary = Color3.fromRGB(241, 245, 249), -- #F1F5F9 Metallic White-Silver
-	TextSecondary = Color3.fromRGB(148, 163, 184), -- #94A3B8 Metallic Silver
-	TextMuted = Color3.fromRGB(100, 116, 139),   -- #64748B Muted Slate Silver
+	TextPrimary = Color3.fromRGB(244, 246, 250), -- #F4F6FA Primary Text
+	TextSecondary = Color3.fromRGB(165, 169, 181),-- #A5A9B5 Secondary Text
+	TextMuted = Color3.fromRGB(110, 115, 130),   -- #6E7382 Muted Text
 }
 
 local Icons = {
@@ -299,14 +299,31 @@ local function Create(className, props, children)
 end
 
 -- ============================================================================
--- 3B. SPRING & BOUNCE PHYSICS ENGINE (AnimPresets + Safe Auto-Cancel Tween)
+-- 3B. CINEMATIC AAA MOTION ENGINE (Exact Timings + Auto-Cancel + Reduced Motion)
 -- ============================================================================
+local reducedMotion = false
+function Library:SetReducedMotion(enabled)
+	reducedMotion = enabled == true
+end
+function Library:GetReducedMotion()
+	return reducedMotion
+end
+
 local AnimPresets = {
-	BounceOpen = TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-	SmoothClose = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
-	MicroTap = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-	SlidePage = TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
-	LowEnd = TweenInfo.new(0.12, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
+	Open = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+	Close = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.In),
+	PageTransition = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+	Hover = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Click = TweenInfo.new(0.09, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Toggle = TweenInfo.new(0.20, Enum.EasingStyle.Quad, Enum.EasingDirection.InOut),
+	Slider = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	Collapse = TweenInfo.new(0.26, Enum.EasingStyle.Cubic, Enum.EasingDirection.InOut),
+	-- Backwards-compatible aliases
+	BounceOpen = TweenInfo.new(0.32, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+	SmoothClose = TweenInfo.new(0.22, Enum.EasingStyle.Cubic, Enum.EasingDirection.In),
+	MicroTap = TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+	SlidePage = TweenInfo.new(0.24, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+	LowEnd = TweenInfo.new(0.10, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
 }
 Library.AnimPresets = AnimPresets
 
@@ -328,7 +345,7 @@ end
 local function PlayTween(obj, presetInfo, props)
 	if not obj or not props then return nil end
 	CancelTweensFor(obj, props)
-	local info = (perfMode == "low") and AnimPresets.LowEnd or (presetInfo or AnimPresets.SlidePage)
+	local info = (perfMode == "low" or reducedMotion) and AnimPresets.LowEnd or (presetInfo or AnimPresets.PageTransition)
 	local ok, t = pcall(function()
 		return TweenService:Create(obj, info, props)
 	end)
@@ -354,50 +371,51 @@ end
 
 local function Tween(obj, duration, props, style, dir)
 	if not obj or not props then return nil end
-	if perfMode == "low" then
+	if perfMode == "low" or reducedMotion then
 		return PlayTween(obj, AnimPresets.LowEnd, props)
 	end
 	local info = TweenInfo.new(
-		duration or 0.22,
-		style or Enum.EasingStyle.Quint,
+		duration or 0.20,
+		style or Enum.EasingStyle.Quart,
 		dir or Enum.EasingDirection.Out
 	)
 	return PlayTween(obj, info, props)
 end
 
--- Micro-Interaction Tap Bounce (Press -> 0.96, Release -> 1.0 Back.Out + Stroke #FF2A4B)
+-- Micro-Interaction Tap Bounce (Press -> 0.975 in 90ms, Release -> 1.0 in 160ms + Crimson Border Illumination)
 local function AttachTapBounce(btn, strokeObj, getRestColor)
 	if not btn then return end
 	local tapScale = btn:FindFirstChild("TapBounceScale")
 	if not tapScale then
 		tapScale = Create("UIScale", { Name = "TapBounceScale", Scale = 1, Parent = btn })
 	end
-	local pressInfo = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	local function onPress()
-		PlayTween(tapScale, pressInfo, { Scale = 0.96 })
+		if not reducedMotion then
+			PlayTween(tapScale, AnimPresets.Click, { Scale = 0.975 })
+		end
 		if strokeObj then
-			Tween(strokeObj, 0.1, { Color = Theme.Accent })
+			PlayTween(strokeObj, AnimPresets.Click, { Color = Theme.AccentNeon })
 		end
 	end
 	local function onRelease()
-		PlayTween(tapScale, AnimPresets.MicroTap, { Scale = 1 })
+		PlayTween(tapScale, AnimPresets.Hover, { Scale = 1 })
 		if strokeObj and getRestColor then
-			Tween(strokeObj, 0.16, { Color = getRestColor() })
+			PlayTween(strokeObj, AnimPresets.Hover, { Color = getRestColor() })
 		end
 	end
 	btn.MouseButton1Down:Connect(onPress)
 	btn.MouseButton1Up:Connect(onRelease)
 	btn.MouseLeave:Connect(function()
 		if tapScale.Scale ~= 1 then
-			PlayTween(tapScale, AnimPresets.MicroTap, { Scale = 1 })
+			PlayTween(tapScale, AnimPresets.Hover, { Scale = 1 })
 		end
 	end)
 end
 
--- Staggered Cascade Entrance (0.025s per card: Scale 0.92 -> 1.0 + Transparency 1 -> 0; High-End only)
+-- Staggered Cascade Entrance (45ms per card: Scale 0.94 -> 1.0 + Transparency 1 -> orig; High-End only)
 local cascadeTokens = setmetatable({}, { __mode = "k" })
 local function CascadeChildren(container)
-	if perfMode == "low" or not container or not container.Parent then return end
+	if perfMode == "low" or reducedMotion or not container or not container.Parent then return end
 	local tok = (cascadeTokens[container] or 0) + 1
 	cascadeTokens[container] = tok
 	local idx = 0
@@ -414,16 +432,16 @@ local function CascadeChildren(container)
 				targetBg = child.BackgroundTransparency
 				child:SetAttribute("OrigBgTrans", targetBg)
 			end
-			sc.Scale = 0.92
+			sc.Scale = 0.94
 			if targetBg < 0.95 then
 				child.BackgroundTransparency = 1
 			end
-			local delaySec = (idx - 1) * 0.025
+			local delaySec = (idx - 1) * 0.045
 			task.delay(delaySec, function()
 				if cascadeTokens[container] == tok and sc and sc.Parent then
-					PlayTween(sc, AnimPresets.SlidePage, { Scale = 1 })
+					PlayTween(sc, AnimPresets.PageTransition, { Scale = 1 })
 					if targetBg < 0.95 then
-						PlayTween(child, AnimPresets.SlidePage, { BackgroundTransparency = targetBg })
+						PlayTween(child, AnimPresets.PageTransition, { BackgroundTransparency = targetBg })
 					end
 				end
 			end)
@@ -431,17 +449,17 @@ local function CascadeChildren(container)
 	end
 end
 
--- Shared Rotating Neon UIStroke UIGradient Manager (High-End only; zero extra threads)
+-- Shared Rotating Crimson Border Illumination Manager (High-End only; pauses completely when Hub is closed)
 local rotatingStrokeGrads = setmetatable({}, { __mode = "k" })
 local strokeRotConn = nil
 
 local function EnsureStrokeRotLoop()
 	if strokeRotConn then return end
 	strokeRotConn = TrackConn(RunService.RenderStepped:Connect(function(dt)
-		if perfMode ~= "high" then return end
+		if perfMode ~= "high" or reducedMotion or not isVisible then return end
 		for grad in pairs(rotatingStrokeGrads) do
 			if grad and grad.Parent then
-				grad.Rotation = (grad.Rotation + dt * 95) % 360
+				grad.Rotation = (grad.Rotation + dt * 75) % 360
 			else
 				rotatingStrokeGrads[grad] = nil
 			end
@@ -452,7 +470,7 @@ end
 local function SetStrokeGlow(strokeObj, enabled, accentColor)
 	if not strokeObj then return end
 	local existing = strokeObj:FindFirstChild("NeonRotGrad")
-	if not enabled or perfMode == "low" then
+	if not enabled or perfMode == "low" or reducedMotion then
 		if existing then
 			rotatingStrokeGrads[existing] = nil
 			existing:Destroy()
@@ -465,7 +483,7 @@ local function SetStrokeGlow(strokeObj, enabled, accentColor)
 			Name = "NeonRotGrad",
 			Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, col),
-				ColorSequenceKeypoint.new(0.35, Theme.SilverBright),
+				ColorSequenceKeypoint.new(0.35, Theme.AccentNeon),
 				ColorSequenceKeypoint.new(0.7, col),
 				ColorSequenceKeypoint.new(1, Theme.BorderMain),
 			}),
@@ -905,14 +923,138 @@ Library.Notify = Library.ShowNotify
 -- 5. ONBOARDING FLOW (Language -> Performance -> Cyber Blade & Twin Eclipse Intro)
 -- ============================================================================
 local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
+	local env = type(getgenv) == "function" and getgenv() or _G
+	local alreadyPlayedIntro = (env and env.DualfateIntroPlayed == true)
+
 	local overlay = Create("Frame", {
 		Name = "OnboardingOverlay",
 		Size = UDim2.fromScale(1, 1),
-		BackgroundColor3 = Color3.fromRGB(10, 10, 12),
-		BackgroundTransparency = 0.25,
+		BackgroundColor3 = Theme.BgDeep,
+		BackgroundTransparency = 1,
 		ZIndex = 90,
 		Parent = screenGui,
 	})
+
+	-- 0–250ms: Obsidian black screen fade-in
+	TweenService:Create(overlay, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 0.14,
+	}):Play()
+
+	if not alreadyPlayedIntro then
+		task.wait(0.25)
+		-- 250–2200ms: Cinematic Logo Reveal -> Crimson Energy Ring -> Wordmark -> Glow Settle
+		local introStage = Create("Frame", {
+			Name = "CinematicIntroStage",
+			Size = UDim2.fromOffset(260, 175),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, 0),
+			BackgroundTransparency = 1,
+			ZIndex = 92,
+			Parent = overlay,
+		})
+
+		local energyRing = Create("Frame", {
+			Name = "CrimsonEnergyRing",
+			Size = UDim2.fromOffset(92, 92),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 56),
+			BackgroundTransparency = 1,
+			ZIndex = 93,
+			Parent = introStage,
+		}, {
+			Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+			Create("UIStroke", {
+				Color = Theme.Accent,
+				Thickness = 2.2,
+				Transparency = 1,
+			}),
+		})
+		local ringStroke = energyRing:FindFirstChildOfClass("UIStroke")
+		if ringStroke then
+			Create("UIGradient", {
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Theme.AccentNeon),
+					ColorSequenceKeypoint.new(0.5, Theme.Accent),
+					ColorSequenceKeypoint.new(1, Theme.BgDeep),
+				}),
+				Parent = ringStroke,
+			})
+		end
+
+		local introLogo = Create("ImageLabel", {
+			Name = "IntroLogoDF",
+			Size = UDim2.fromOffset(72, 72),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0, 56),
+			BackgroundTransparency = 1,
+			Image = "",
+			ImageTransparency = 1,
+			ScaleType = Enum.ScaleType.Fit,
+			ZIndex = 95,
+			Parent = introStage,
+		})
+		local introLogoScale = Create("UIScale", { Scale = 0.65, Parent = introLogo })
+		task.spawn(function()
+			local df = ResolveNamedAsset("LogoDF")
+			if df == "" then df = logoAsset end
+			if df ~= "" and introLogo and introLogo.Parent then introLogo.Image = df end
+		end)
+
+		local wordmark = Create("TextLabel", {
+			Size = UDim2.new(1, 0, 0, 26),
+			Position = UDim2.fromOffset(0, 126),
+			BackgroundTransparency = 1,
+			Text = "DUALFATE",
+			Font = Enum.Font.GothamBold,
+			TextSize = 22,
+			TextColor3 = Theme.TextPrimary,
+			TextTransparency = 1,
+			ZIndex = 95,
+			Parent = introStage,
+		})
+		local submark = Create("TextLabel", {
+			Size = UDim2.new(1, 0, 0, 14),
+			Position = UDim2.fromOffset(0, 148),
+			BackgroundTransparency = 1,
+			Text = "Z SERIES • CRIMSON EDITION",
+			Font = Enum.Font.GothamBold,
+			TextSize = 10,
+			TextColor3 = Theme.AccentNeon,
+			TextTransparency = 1,
+			ZIndex = 95,
+			Parent = introStage,
+		})
+
+		-- 250–850ms: Logo scale reveal
+		TweenService:Create(introLogo, TweenInfo.new(0.6, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { ImageTransparency = 0 }):Play()
+		TweenService:Create(introLogoScale, TweenInfo.new(0.6, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Scale = 1 }):Play()
+		task.wait(0.6)
+
+		-- 850–1450ms: Crimson energy ring rotation + illumination
+		if ringStroke then
+			TweenService:Create(ringStroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.1 }):Play()
+		end
+		TweenService:Create(energyRing, TweenInfo.new(0.6, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Rotation = 360 }):Play()
+		task.wait(0.6)
+
+		-- 1450–1900ms: DUALFATE wordmark reveal
+		TweenService:Create(wordmark, TweenInfo.new(0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 114), TextTransparency = 0 }):Play()
+		TweenService:Create(submark, TweenInfo.new(0.45, Enum.EasingStyle.Quart, Enum.EasingDirection.Out), { Position = UDim2.fromOffset(0, 140), TextTransparency = 0 }):Play()
+		task.wait(0.45)
+
+		-- 1900–2200ms: Glow settle & transition to Language panel
+		if ringStroke then
+			TweenService:Create(ringStroke, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+		end
+		TweenService:Create(introLogo, TweenInfo.new(0.3, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { ImageTransparency = 1 }):Play()
+		TweenService:Create(wordmark, TweenInfo.new(0.3, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
+		TweenService:Create(submark, TweenInfo.new(0.3, Enum.EasingStyle.Cubic, Enum.EasingDirection.In), { TextTransparency = 1 }):Play()
+		task.wait(0.3)
+		introStage:Destroy()
+		if env then env.DualfateIntroPlayed = true end
+	else
+		task.wait(0.12)
+	end
 
 	local function MakeChoiceCard(parent, titleText, subText, pos, onClick)
 		local st = Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1.2 })
@@ -1636,11 +1778,11 @@ function Library:CreateWindow(config)
 		Parent = topBar,
 	})
 
-	-- 3 Horizontal App Navigation Tabs
+	-- 4 Horizontal App Navigation Tabs (HOME | FEATURES | SETTINGS | INFO)
 	local navHolder = Create("Frame", {
-		Size = UDim2.fromOffset(294, 44),
+		Size = UDim2.fromOffset(316, 44),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 16, 0, 0),
+		Position = UDim2.new(0.5, 14, 0, 0),
 		BackgroundTransparency = 1,
 		Parent = topBar,
 	}, {
@@ -1648,7 +1790,7 @@ function Library:CreateWindow(config)
 			FillDirection = Enum.FillDirection.Horizontal,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 8),
+			Padding = UDim.new(0, 6),
 		}),
 	})
 
@@ -1816,11 +1958,12 @@ function Library:CreateWindow(config)
 		}),
 	})
 
-	-- App Nav Buttons with Smooth Sliding Neon Red Underline Indicator
+	-- 4 Horizontal App Navigation Tabs (HOME | FEATURES | SETTINGS | INFO)
 	local navPages = {
 		{ id = "HOME", key = "HOME", frame = homePage, idx = 1 },
 		{ id = "FEATURES", key = "FEATURES", frame = featuresPage, idx = 2 },
-		{ id = "INFO", key = "INFO", frame = infoPage, idx = 3 },
+		{ id = "SETTINGS", key = "Setting", frame = featuresPage, idx = 3 },
+		{ id = "INFO", key = "INFO", frame = infoPage, idx = 4 },
 	}
 	local navButtons = {}
 	local activeTopNav = "HOME"
@@ -1828,8 +1971,8 @@ function Library:CreateWindow(config)
 	local navIndicator = Create("Frame", {
 		Name = "NavSlidingUnderline",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 16 - 100, 1, -2),
-		Size = UDim2.fromOffset(64, 2),
+		Position = UDim2.new(0.5, 14 - 117, 1, -2),
+		Size = UDim2.fromOffset(56, 2),
 		BackgroundColor3 = Theme.Accent,
 		BorderSizePixel = 0,
 		ZIndex = 6,
@@ -1841,16 +1984,42 @@ function Library:CreateWindow(config)
 		activeTopNav = targetId
 		for _, entry in ipairs(navPages) do
 			local isAct = (entry.id == targetId)
-			entry.frame.Visible = isAct
+			if entry.id ~= "SETTINGS" then
+				entry.frame.Visible = (entry.id == targetId) or (targetId == "SETTINGS" and entry.id == "FEATURES")
+			end
 			local nb = navButtons[entry.id]
 			if nb then
 				Tween(nb.label, 0.16, { TextColor3 = isAct and Theme.TextPrimary or Theme.TextMuted })
 			end
 			if isAct then
-				local targetX = 16 + (entry.idx - 2) * 100
-				PlayTween(navIndicator, AnimPresets.SlidePage, { Position = UDim2.new(0.5, targetX, 1, -2) })
-				if changed and perfMode == "high" then
-					if entry.id == "FEATURES" and gridView and gridView.Visible and gridScroll then
+				local targetX = 14 + (entry.idx - 2.5) * 78
+				PlayTween(navIndicator, AnimPresets.PageTransition, { Position = UDim2.new(0.5, math.floor(targetX), 1, -2) })
+				if changed then
+					if entry.id == "SETTINGS" then
+						-- Jump directly to the real Setting category (preserves all config keys & callbacks)
+						for _, cat in ipairs(categories) do
+							if cat._name == "Setting" then
+								activeCategory = cat
+								for _, c in ipairs(categories) do
+									for _, sec in ipairs(c._sections) do
+										if sec._pillBtn then sec._pillBtn.Visible = (c == cat) end
+										if sec._page then sec._page.Visible = false end
+									end
+								end
+								gridView.Visible = false
+								detailView.Visible = true
+								if perfMode == "high" and not reducedMotion then
+									detailView.Position = UDim2.new(0.14, 0, 0, 0)
+									PlayTween(detailView, AnimPresets.PageTransition, { Position = UDim2.fromScale(0, 0) })
+								else
+									detailView.Position = UDim2.fromScale(0, 0)
+								end
+								local pickSec = cat._activeSection or cat._sections[1]
+								if pickSec then cat:_selectSection(pickSec) end
+								break
+							end
+						end
+					elseif entry.id == "FEATURES" and gridView and gridView.Visible and gridScroll then
 						CascadeChildren(gridScroll)
 					elseif entry.id == "INFO" then
 						CascadeChildren(infoPage)
@@ -1862,7 +2031,7 @@ function Library:CreateWindow(config)
 
 	for _, entry in ipairs(navPages) do
 		local btn = Create("TextButton", {
-			Size = UDim2.fromOffset(92, 42),
+			Size = UDim2.fromOffset(72, 42),
 			BackgroundTransparency = 1,
 			Text = "",
 			AutoButtonColor = false,
@@ -1873,7 +2042,7 @@ function Library:CreateWindow(config)
 			BackgroundTransparency = 1,
 			Text = entry.key,
 			Font = Enum.Font.GothamBold,
-			TextSize = 11,
+			TextSize = 10,
 			TextColor3 = Theme.TextMuted,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Parent = btn,
@@ -1968,17 +2137,17 @@ function Library:CreateWindow(config)
 		end
 	end)
 
-	-- Subtle High-End idling float on Hero Hypercar (disabled in Low-End)
+	-- Subtle High-End idling float on Hero Hypercar (paused completely when menu is closed or Reduced Motion)
 	TrackConn(RunService.RenderStepped:Connect(function()
-		if perfMode == "high" and heroCar and heroCar.Parent and isVisible then
+		if perfMode == "high" and not reducedMotion and isVisible and heroCar and heroCar.Parent then
 			local t = os.clock()
 			heroCar.Position = UDim2.new(1.02, 0, 0.55, math.sin(t * 2.4) * 2.2)
 		end
 	end))
 
 	local dashAvatar = Create("ImageLabel", {
-		Size = UDim2.fromOffset(56, 56),
-		Position = UDim2.new(0, 14, 0.5, -28),
+		Size = UDim2.fromOffset(58, 58),
+		Position = UDim2.new(0, 14, 0.5, -29),
 		BackgroundColor3 = Theme.BgDeep,
 		BorderSizePixel = 0,
 		ZIndex = 4,
@@ -1994,14 +2163,53 @@ function Library:CreateWindow(config)
 		end)
 	end)
 
-	Create("TextLabel", {
-		Size = UDim2.new(0.52, -20, 0, 22),
-		Position = UDim2.fromOffset(82, 16),
+	local function ReadPlayerLevel()
+		local ok, lv = pcall(function()
+			local data = LocalPlayer:FindFirstChild("Data")
+			local lvObj = data and data:FindFirstChild("Level")
+			return lvObj and tonumber(lvObj.Value) or nil
+		end)
+		return (ok and lv) and ("Lv. " .. tostring(lv)) or "Lv. --"
+	end
+
+	local profileNameLbl = Create("TextLabel", {
+		Size = UDim2.new(0.54, -20, 0, 20),
+		Position = UDim2.fromOffset(82, 12),
 		BackgroundTransparency = 1,
-		Text = LocalPlayer.DisplayName,
+		Text = LocalPlayer.DisplayName .. "  •  " .. ReadPlayerLevel(),
 		Font = Enum.Font.GothamBold,
-		TextSize = 15,
-		TextColor3 = Theme.SilverBright,
+		TextSize = 14,
+		TextColor3 = Theme.TextPrimary,
+		TextXAlignment = Enum.TextXAlignment.Left,
+		TextTruncate = Enum.TextTruncate.AtEnd,
+		ZIndex = 4,
+		Parent = banner,
+	})
+
+	-- Live Level listener (updates Profile header automatically on level up)
+	task.spawn(function()
+		pcall(function()
+			local data = LocalPlayer:WaitForChild("Data", 8)
+			local lvObj = data and data:WaitForChild("Level", 8)
+			if lvObj and profileNameLbl and profileNameLbl.Parent then
+				profileNameLbl.Text = LocalPlayer.DisplayName .. "  •  Lv. " .. tostring(lvObj.Value)
+				TrackConn(lvObj.Changed:Connect(function(newVal)
+					if profileNameLbl and profileNameLbl.Parent then
+						profileNameLbl.Text = LocalPlayer.DisplayName .. "  •  Lv. " .. tostring(newVal)
+					end
+				end))
+			end
+		end)
+	end)
+
+	Create("TextLabel", {
+		Size = UDim2.new(0.52, -20, 0, 13),
+		Position = UDim2.fromOffset(82, 32),
+		BackgroundTransparency = 1,
+		Text = "@" .. tostring(LocalPlayer.Name),
+		Font = Enum.Font.GothamMedium,
+		TextSize = 9,
+		TextColor3 = Theme.TextSecondary,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
@@ -2016,31 +2224,31 @@ function Library:CreateWindow(config)
 		or "Game: Blox Fruits (Sea 3)"
 
 	local seaBadge = Create("TextLabel", {
-		Size = UDim2.fromOffset(156, 20),
-		Position = UDim2.fromOffset(82, 41),
+		Size = UDim2.fromOffset(156, 19),
+		Position = UDim2.fromOffset(82, 48),
 		BackgroundColor3 = Theme.AccentDeep,
 		Text = T(seaName),
 		Font = Enum.Font.GothamBold,
 		TextSize = 10,
-		TextColor3 = Theme.Accent,
+		TextColor3 = Theme.AccentNeon,
 		ZIndex = 4,
 		Parent = banner,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.35 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.3 }),
 	})
 	BindText(seaBadge, seaName)
 
 	-- Live Telemetry (FPS • Ping • Sea)
 	local telemetryLbl = Create("TextLabel", {
 		Name = "LiveTelemetry",
-		Size = UDim2.new(0.55, -20, 0, 16),
-		Position = UDim2.fromOffset(82, 66),
+		Size = UDim2.new(0.55, -20, 0, 15),
+		Position = UDim2.fromOffset(82, 72),
 		BackgroundTransparency = 1,
 		Text = string.format("FPS: --  •  Ping: --ms  •  %s", seaShort),
 		Font = Enum.Font.GothamMedium,
 		TextSize = 10,
-		TextColor3 = Theme.Silver,
+		TextColor3 = Theme.TextPrimary,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		ZIndex = 4,
@@ -2048,21 +2256,22 @@ function Library:CreateWindow(config)
 	})
 
 	local perfBadge = Create("TextLabel", {
-		Size = UDim2.fromOffset(180, 14),
-		Position = UDim2.fromOffset(82, 85),
+		Size = UDim2.fromOffset(195, 14),
+		Position = UDim2.fromOffset(82, 91),
 		BackgroundTransparency = 1,
-		Text = "DUALFATE • HUB - Z SERIES",
+		Text = "DUALFATE • Z SERIES",
 		Font = Enum.Font.GothamBold,
 		TextSize = 9,
-		TextColor3 = Theme.Accent,
+		TextColor3 = Theme.AccentNeon,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		ZIndex = 4,
 		Parent = banner,
 	})
 
-	-- Live FPS & Ping Telemetry updater (1s cadence)
+	-- Live FPS & Ping Telemetry updater (1s cadence; zero work when Hub is closed)
 	local fpsFrames, fpsLast = 0, os.clock()
 	TrackConn(RunService.RenderStepped:Connect(function()
+		if not isVisible then return end
 		fpsFrames += 1
 		local now = os.clock()
 		if now - fpsLast >= 1 then
@@ -2080,7 +2289,7 @@ function Library:CreateWindow(config)
 	end))
 
 	local quickTitle = Create("TextLabel", {
-		Size = UDim2.new(1, 0, 0, 22),
+		Size = UDim2.new(0.6, 0, 0, 22),
 		Position = UDim2.fromOffset(0, 126),
 		BackgroundTransparency = 1,
 		Text = "Quick Access",
@@ -2091,6 +2300,31 @@ function Library:CreateWindow(config)
 		Parent = homePage,
 	})
 	BindText(quickTitle, "Quick Access")
+
+	-- Compact Reduced Motion Toggle Pill on Dashboard
+	local rmStroke = Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 })
+	local rmPill = Create("TextButton", {
+		Name = "ReducedMotionPill",
+		Size = UDim2.fromOffset(124, 20),
+		Position = UDim2.new(1, -124, 0, 127),
+		BackgroundColor3 = Theme.BgCard,
+		Text = "Motion: Full",
+		Font = Enum.Font.GothamBold,
+		TextSize = 9,
+		TextColor3 = Theme.TextSecondary,
+		AutoButtonColor = false,
+		Parent = homePage,
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		rmStroke,
+	})
+	AttachTapBounce(rmPill, rmStroke, function() return reducedMotion and Theme.Accent or Theme.BorderMain end)
+	rmPill.MouseButton1Click:Connect(function()
+		Library:SetReducedMotion(not reducedMotion)
+		rmPill.Text = reducedMotion and "Motion: Reduced" or "Motion: Full"
+		rmPill.TextColor3 = reducedMotion and Theme.AccentNeon or Theme.TextSecondary
+		rmStroke.Color = reducedMotion and Theme.Accent or Theme.BorderMain
+	end)
 
 	local quickGrid = Create("Frame", {
 		Size = UDim2.new(1, 0, 0, 118),
@@ -4429,12 +4663,15 @@ function Library:CreateWindow(config)
 		}
 	end
 
-	-- Launch 3-Step Onboarding Flow asynchronously without blocking script setup
+	-- Launch Cinematic Onboarding Flow asynchronously without blocking script setup
 	task.spawn(function()
 		RunOnboardingFlow(screenGui, logoAsset, function(selectedPerf)
 			perfBadge.Text = (selectedPerf == "low")
 				and ("Z SERIES • " .. T("Low-End Mode"))
 				or ("Z SERIES • " .. T("High-End Mode"))
+			if selectedPerf == "low" then
+				reducedMotion = true
+			end
 			islandBtn.Visible = true
 			RefreshIslandIdle()
 			if pendingIslandNotify then
@@ -4443,6 +4680,24 @@ function Library:CreateWindow(config)
 				PushIslandAlert(p.Title, p.Desc, p.Duration, p.Badge)
 			end
 			SetMenuVisible(true)
+			-- AAA Main Hub Staggered Entrance (~650ms total; skipped in Low-End / Reduced Motion)
+			if perfMode == "high" and not reducedMotion then
+				task.delay(0.18, function()
+					if topBar and topBar.Parent then
+						topBar.Position = UDim2.fromOffset(0, -10)
+						PlayTween(topBar, AnimPresets.PageTransition, { Position = UDim2.fromOffset(0, 0) })
+					end
+				end)
+				task.delay(0.26, function()
+					if banner and banner.Parent then
+						banner.Position = UDim2.fromOffset(0, 12)
+						PlayTween(banner, AnimPresets.PageTransition, { Position = UDim2.fromOffset(0, 0) })
+					end
+					if quickGrid and quickGrid.Parent then
+						CascadeChildren(quickGrid)
+					end
+				end)
+			end
 		end)
 	end)
 
