@@ -1778,11 +1778,11 @@ function Library:CreateWindow(config)
 		Parent = topBar,
 	})
 
-	-- 4 Horizontal App Navigation Tabs (HOME | FEATURES | SETTINGS | INFO)
+	-- 3 Horizontal App Navigation Tabs (HOME | FEATURES | INFO)
 	local navHolder = Create("Frame", {
-		Size = UDim2.fromOffset(316, 44),
+		Size = UDim2.fromOffset(294, 44),
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 14, 0, 0),
+		Position = UDim2.new(0.5, 16, 0, 0),
 		BackgroundTransparency = 1,
 		Parent = topBar,
 	}, {
@@ -1790,7 +1790,7 @@ function Library:CreateWindow(config)
 			FillDirection = Enum.FillDirection.Horizontal,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 6),
+			Padding = UDim.new(0, 8),
 		}),
 	})
 
@@ -1958,12 +1958,11 @@ function Library:CreateWindow(config)
 		}),
 	})
 
-	-- 4 Horizontal App Navigation Tabs (HOME | FEATURES | SETTINGS | INFO)
+	-- 3 Horizontal App Navigation Tabs (HOME | FEATURES | INFO)
 	local navPages = {
 		{ id = "HOME", key = "HOME", frame = homePage, idx = 1 },
 		{ id = "FEATURES", key = "FEATURES", frame = featuresPage, idx = 2 },
-		{ id = "SETTINGS", key = "Setting", frame = featuresPage, idx = 3 },
-		{ id = "INFO", key = "INFO", frame = infoPage, idx = 4 },
+		{ id = "INFO", key = "INFO", frame = infoPage, idx = 3 },
 	}
 	local navButtons = {}
 	local activeTopNav = "HOME"
@@ -1971,8 +1970,8 @@ function Library:CreateWindow(config)
 	local navIndicator = Create("Frame", {
 		Name = "NavSlidingUnderline",
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 14 - 117, 1, -2),
-		Size = UDim2.fromOffset(56, 2),
+		Position = UDim2.new(0.5, 16 - 100, 1, -2),
+		Size = UDim2.fromOffset(64, 2),
 		BackgroundColor3 = Theme.Accent,
 		BorderSizePixel = 0,
 		ZIndex = 6,
@@ -1984,42 +1983,16 @@ function Library:CreateWindow(config)
 		activeTopNav = targetId
 		for _, entry in ipairs(navPages) do
 			local isAct = (entry.id == targetId)
-			if entry.id ~= "SETTINGS" then
-				entry.frame.Visible = (entry.id == targetId) or (targetId == "SETTINGS" and entry.id == "FEATURES")
-			end
+			entry.frame.Visible = isAct
 			local nb = navButtons[entry.id]
 			if nb then
 				Tween(nb.label, 0.16, { TextColor3 = isAct and Theme.TextPrimary or Theme.TextMuted })
 			end
 			if isAct then
-				local targetX = 14 + (entry.idx - 2.5) * 78
-				PlayTween(navIndicator, AnimPresets.PageTransition, { Position = UDim2.new(0.5, math.floor(targetX), 1, -2) })
-				if changed then
-					if entry.id == "SETTINGS" then
-						-- Jump directly to the real Setting category (preserves all config keys & callbacks)
-						for _, cat in ipairs(categories) do
-							if cat._name == "Setting" then
-								activeCategory = cat
-								for _, c in ipairs(categories) do
-									for _, sec in ipairs(c._sections) do
-										if sec._pillBtn then sec._pillBtn.Visible = (c == cat) end
-										if sec._page then sec._page.Visible = false end
-									end
-								end
-								gridView.Visible = false
-								detailView.Visible = true
-								if perfMode == "high" and not reducedMotion then
-									detailView.Position = UDim2.new(0.14, 0, 0, 0)
-									PlayTween(detailView, AnimPresets.PageTransition, { Position = UDim2.fromScale(0, 0) })
-								else
-									detailView.Position = UDim2.fromScale(0, 0)
-								end
-								local pickSec = cat._activeSection or cat._sections[1]
-								if pickSec then cat:_selectSection(pickSec) end
-								break
-							end
-						end
-					elseif entry.id == "FEATURES" and gridView and gridView.Visible and gridScroll then
+				local targetX = 16 + (entry.idx - 2) * 100
+				PlayTween(navIndicator, AnimPresets.PageTransition, { Position = UDim2.new(0.5, targetX, 1, -2) })
+				if changed and perfMode == "high" and not reducedMotion then
+					if entry.id == "FEATURES" and gridView and gridView.Visible and gridScroll then
 						CascadeChildren(gridScroll)
 					elseif entry.id == "INFO" then
 						CascadeChildren(infoPage)
@@ -2031,7 +2004,7 @@ function Library:CreateWindow(config)
 
 	for _, entry in ipairs(navPages) do
 		local btn = Create("TextButton", {
-			Size = UDim2.fromOffset(72, 42),
+			Size = UDim2.fromOffset(92, 42),
 			BackgroundTransparency = 1,
 			Text = "",
 			AutoButtonColor = false,
@@ -2042,7 +2015,7 @@ function Library:CreateWindow(config)
 			BackgroundTransparency = 1,
 			Text = entry.key,
 			Font = Enum.Font.GothamBold,
-			TextSize = 10,
+			TextSize = 11,
 			TextColor3 = Theme.TextMuted,
 			TextTruncate = Enum.TextTruncate.AtEnd,
 			Parent = btn,
