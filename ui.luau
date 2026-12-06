@@ -38,6 +38,7 @@ local Theme = {
 
 local TabGlyphs = {
 	["Info And Status"] = "◈",
+	["Auto Secret"] = "★",
 	["Farming"] = "⚔",
 	["Setting"] = "⚙",
 	["Fishing"] = "⚓",

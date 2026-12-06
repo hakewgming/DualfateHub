@@ -2310,6 +2310,8 @@ do
 end
 
 local lib = loadstring(game:HttpGet("https://raw.githubusercontent.com/hakewgming/DualfateHub/main/ui.luau"))()
+local _dfEnv = (type(getgenv) == "function" and getgenv()) or _G
+_dfEnv.DualfateLib = lib
 local v237 = lib:CreateWindow({
 	Title = "Dualfate Hub",
 	Subtitle = "Blox Fruit Script",
@@ -2317,6 +2319,7 @@ local v237 = lib:CreateWindow({
 })
 local t15 = {
 	Info = v237:AddTab("Info And Status"),
+	AutoSecret = v237:AddTab("Auto Secret"),
 	Main = v237:AddTab("Farming"),
 	Settings = v237:AddTab("Setting"),
 	Fish = v237:AddTab("Fishing"),
@@ -2333,6 +2336,190 @@ local t15 = {
 }
 
 lib.ToggleUI()
+
+do
+	local secretStatusBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Status")
+	local secretControlBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Control")
+	local secretSettingsBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Settings")
+
+	local lblProgress = secretStatusBox:AddLabel("Progress: Loading module...")
+	local lblSea = secretStatusBox:AddLabel("Sea: Checking...")
+	local lblCurrent = secretStatusBox:AddLabel("Quest: Standby")
+	local lblStep = secretStatusBox:AddLabel("Step: Idle | Status: Ready")
+
+	local secretAPI = nil
+	local function getSecretAPI()
+		if secretAPI then
+			return secretAPI
+		end
+		local ok, mod = pcall(function()
+			return loadstring(game:HttpGet("https://raw.githubusercontent.com/hakewgming/DualfateHub/main/autosecret.luau"))()
+		end)
+		if ok and type(mod) == "table" then
+			secretAPI = mod
+			return secretAPI
+		end
+		return nil
+	end
+
+	local autoSecretToggle = secretControlBox:AddToggle("Auto_Secret_Quest", {
+		Text = "Auto Secret Quest (40/40 Sea 1)",
+		Default = false,
+		Callback = function(state)
+			local api = getSecretAPI()
+			if not api then
+				lblStep:SetText("Error: Failed to load Auto Secret module")
+				return
+			end
+			local ok = api.SetEnabled(state)
+			if state and not ok then
+				lblStep:SetText("Auto Secret Quest only works in First Sea!")
+			end
+		end
+	})
+
+	secretControlBox:AddDropdown("Secret_Select_Weapon", {
+		Text = "Secret Weapon",
+		Values = { "Melee", "Sword" },
+		Default = "Melee",
+		Callback = function(val)
+			local api = secretAPI
+			if api then
+				api.SetSetting("Select Weapon", val)
+			end
+		end
+	})
+
+	secretControlBox:AddDropdown("Secret_Select_Team", {
+		Text = "Secret Team",
+		Values = { "Marines", "Pirates" },
+		Default = "Marines",
+		Callback = function(val)
+			local api = secretAPI
+			if api then
+				api.SetSetting("Select Team", val)
+			end
+		end
+	})
+
+	local secretQueueDropdown = secretControlBox:AddDropdown("Secret_Manual_Queue", {
+		Text = "Manual Quest Queue",
+		Values = { "Loading quests..." },
+		Multi = true,
+		Default = {},
+		Callback = function(selectedMap)
+			local api = secretAPI
+			if api then
+				api.ApplyManualSelection(selectedMap)
+			end
+		end
+	})
+
+	secretControlBox:AddButton({
+		Text = "Select All Quests",
+		Func = function()
+			local api = getSecretAPI()
+			if api then
+				local count = api.SelectAllQuests()
+				lib:Notify({
+					Title = "Auto Secret",
+					Description = "Queued all " .. tostring(count) .. " secret quests",
+					Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
+					Duration = 3
+				})
+			end
+		end
+	})
+
+	secretControlBox:AddButton({
+		Text = "Clear Queue (Auto Mode)",
+		Func = function()
+			local api = getSecretAPI()
+			if api then
+				api.ClearQueue()
+				lib:Notify({
+					Title = "Auto Secret",
+					Description = "Cleared queue — Auto progression mode active",
+					Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
+					Duration = 3
+				})
+			end
+		end
+	})
+
+	secretSettingsBox:AddToggle("Secret_Portal_C", {
+		Text = "Use Portal Fruit Teleport",
+		Default = false,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Use Portal Fruit Teleport", v) end
+		end
+	})
+	secretSettingsBox:AddToggle("Secret_Dead_Hour_Hop", {
+		Text = "Dead-Hour Server Hop",
+		Default = true,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Hidden Hop Dead Hour", v) end
+		end
+	})
+	secretSettingsBox:AddToggle("Secret_Anti_AFK", {
+		Text = "Secret Anti-AFK",
+		Default = true,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Anti AFK", v) end
+		end
+	})
+	secretSettingsBox:AddToggle("Secret_Auto_Buso", {
+		Text = "Secret Auto Buso Haki",
+		Default = true,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Auto Turn On Buso", v) end
+		end
+	})
+	secretSettingsBox:AddToggle("Secret_Auto_Observation", {
+		Text = "Secret Auto Observation",
+		Default = true,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Auto Turn On Observation", v) end
+		end
+	})
+	secretSettingsBox:AddToggle("Secret_Auto_V3", {
+		Text = "Secret Auto Race V3",
+		Default = true,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Auto Turn On V3", v) end
+		end
+	})
+	secretSettingsBox:AddToggle("Secret_Auto_V4", {
+		Text = "Secret Auto Race V4",
+		Default = true,
+		Callback = function(v)
+			if secretAPI then secretAPI.SetSetting("Auto Turn On V4", v) end
+		end
+	})
+
+	task.spawn(function()
+		local api = getSecretAPI()
+		if not api then
+			lblProgress:SetText("Progress: Failed to load autosecret.luau")
+			return
+		end
+		pcall(function()
+			local names = api.GetQuestNames()
+			if type(names) == "table" and #names > 0 then
+				secretQueueDropdown:SetValues(names)
+			end
+		end)
+		while task.wait(1.25) do
+			pcall(function()
+				local st = api.GetStatus()
+				lblProgress:SetText(string.format("Progress: %02d / %d (%d%%) | Queue: %d", st.progress, st.total, st.percent, st.queueCount))
+				lblSea:SetText(st.inSea1 and "Sea: First Sea Ready ✅" or "Sea: First Sea Only ❌")
+				lblCurrent:SetText("Quest: " .. st.current)
+				lblStep:SetText("Step: " .. st.step .. " | Status: " .. st.status)
+			end)
+		end
+	end)
+end
 
 do
 	local v239 = t15.Info:AddLeftGroupbox("Time Zone"):AddLabel("")
