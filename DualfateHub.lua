@@ -24,7 +24,10 @@ end
 
 ply = game.Players
 plr = ply.LocalPlayer
-Root = plr.Character.HumanoidRootPart
+Root = (plr.Character or plr.CharacterAdded:Wait()):WaitForChild("HumanoidRootPart")
+plr.CharacterAdded:Connect(function(char)
+	Root = char:WaitForChild("HumanoidRootPart")
+end)
 replicated = game:GetService("ReplicatedStorage")
 Lv = game.Players.LocalPlayer.Data.Level.Value
 TeleportService = game:GetService("TeleportService")
@@ -1694,7 +1697,7 @@ do
 							task.wait(0.5)
 							Net["RF/SubmarineWorkerSpeak"]:InvokeServer("TravelToSubmergedIsland")
 						end
-					until getdis(cFrame3.Position) < 2000
+					until getdis(cFrame3.Position) < 2000 or not shouldTween
 
 					task.wait(0.6)
 					pcall(function()
@@ -1706,11 +1709,23 @@ do
 			end
 		end
 
+		if _G._ActiveTween then
+			pcall(function()
+				_G._ActiveTween:Cancel()
+			end)
+			_G._ActiveTween = nil
+		end
+
+		if (Part.Position - HumanoidRootPart.Position).Magnitude > 200 then
+			Part.CFrame = HumanoidRootPart.CFrame
+		end
+
 		local Magnitude = (cFrame3.Position - HumanoidRootPart.Position).Magnitude
 		local tweenInfo = TweenInfo.new(Magnitude / (Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or getgenv().TweenSpeedFar or 150), Enum.EasingStyle.Linear)
 		local tween = game:GetService("TweenService"):Create(Part, tweenInfo, {
 			CFrame = CFrame.new(cFrame3.Position)
 		})
+		_G._ActiveTween = tween
 
 		if plr.Character.Humanoid.Sit == true then
 			Part.CFrame = CFrame.new(Part.Position.X, cFrame3.Y, Part.Position.Z)
@@ -1723,12 +1738,17 @@ do
 					task.wait(0.1)
 				else
 					tween:Cancel()
+					getgenv().OnFarm = false
 
-					break
+					return
 				end
 			end
 
-			getgenv().OnFarm = true
+			if shouldTween then
+				getgenv().OnFarm = true
+			else
+				getgenv().OnFarm = false
+			end
 		end)
 
 		return tween
@@ -1811,12 +1831,25 @@ do
 					end
 				else
 					shouldTween = false
+					getgenv().OnFarm = false
 
-					if plr.Character.HumanoidRootPart:FindFirstChild("BodyClip") then
-						plr.Character.HumanoidRootPart:FindFirstChild("BodyClip"):Destroy()
+					if _G._ActiveTween then
+						pcall(function()
+							_G._ActiveTween:Cancel()
+						end)
+						_G._ActiveTween = nil
 					end
 
-					if plr.Character:FindFirstChild("highlight") then
+					if plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+						if plr.Character.HumanoidRootPart:FindFirstChild("BodyClip") then
+							plr.Character.HumanoidRootPart:FindFirstChild("BodyClip"):Destroy()
+						end
+						if Part and Part.Parent == workspace then
+							Part.CFrame = plr.Character.HumanoidRootPart.CFrame
+						end
+					end
+
+					if plr.Character and plr.Character:FindFirstChild("highlight") then
 						plr.Character:FindFirstChild("highlight"):Destroy()
 					end
 				end
@@ -5514,6 +5547,10 @@ FarmBoss = GRP_Main_Farm_Boss:AddToggle("Auto_Farm_Boss", {
 	Default = false,
 	Callback = function(p116)
 		_G.FarmBoss = p116
+		if _G._FarmBossLoopStarted then
+			return
+		end
+		_G._FarmBossLoopStarted = true
 		spawn(function()
 			while wait(Sec) do
 				if _G.FarmBoss then
@@ -30045,12 +30082,13 @@ for _, child in pairs(ReplicatedStorage2.NPCs:GetChildren()) do
 end
 
 do
+	_G.TPNpc = false
 	NPCsPos = GRP_Travel_Travel_NPCs:AddDropdown("Select_NPCs", {
 		Text = "Select NPCs",
 		Values = NPCList,
 		Default = 1,
 		Callback = function(p342)
-			_G.TPNpc = p342
+			NPClist = p342
 		end
 	})
 end
@@ -30925,7 +30963,7 @@ briggt1 = GRP_Misc_Configure_God:AddToggle("Turn_on_Full_Bright", {
 	Text = "Turn on Full Bright",
 	Default = false,
 	Callback = function(p353)
-		_G.SelectDN = p353
+		_G.FullBright = p353
 	end
 })
 DayN = GRP_Misc_Configure_God:AddDropdown("Select_Time", {

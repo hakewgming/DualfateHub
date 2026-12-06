@@ -1658,7 +1658,13 @@ function Library:CreateWindow(config)
 						end
 					end
 				else
-					selected = opts.Default or values[1] or ""
+					if type(opts.Default) == "number" then
+						selected = values[opts.Default] or values[1] or ""
+					elseif opts.Default ~= nil then
+						selected = opts.Default
+					else
+						selected = values[1] or ""
+					end
 				end
 
 				local function FormatSelection()
@@ -1864,7 +1870,11 @@ function Library:CreateWindow(config)
 				end
 
 				if callback then
-					task.spawn(callback, selected)
+					if (isMulti and next(selected) ~= nil) or (not isMulti and selected ~= nil and selected ~= "") then
+						task.spawn(function()
+							pcall(callback, selected)
+						end)
+					end
 				end
 
 				RegisterItem(wrapper, labelText)
