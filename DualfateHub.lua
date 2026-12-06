@@ -3435,59 +3435,87 @@ do
 							local v332 = tostring(v329[1])
 							local v332Lower = string.lower(v332)
 							Mon = v332
-							local targetEnemy = FindAliveTarget(v332Lower)
 
+							-- Helper: pick closest alive enemy matching quest mob (or any nearest alive enemy if fallback=true)
+							local function PickBestEnemy(allowAnyNearest)
+								local myPos = HumanoidRootPart.Position
+								local bestQuest, bestQuestDist = nil, math.huge
+								local bestAny, bestAnyDist = nil, math.huge
+								for _, child in pairs(workspace.Enemies:GetChildren()) do
+									local hum = child:FindFirstChild("Humanoid")
+									local hrp = child:FindFirstChild("HumanoidRootPart")
+									if hum and hrp and hum.Health > 0 then
+										local d = (hrp.Position - myPos).Magnitude
+										if string.find(string.lower(child.Name), v332Lower, 1, true) then
+											if d < bestQuestDist then
+												bestQuest, bestQuestDist = child, d
+											end
+										elseif allowAnyNearest and d < bestAnyDist then
+											bestAny, bestAnyDist = child, d
+										end
+									end
+								end
+								return bestQuest or bestAny
+							end
+
+							local targetEnemy = PickBestEnemy(false)
+
+							-- If quest mob not streamed in yet, fly to its spawn area first
+							if not targetEnemy then
+								local targetSpawnCF = nil
+								for _, repMob in ipairs(replicated:GetChildren()) do
+									if string.find(string.lower(repMob.Name), v332Lower, 1, true) and t9.Alive(repMob) and repMob:FindFirstChild("HumanoidRootPart") then
+										targetSpawnCF = repMob.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0)
+										break
+									end
+								end
+
+								if not targetSpawnCF then
+									local enemySpawns = workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("EnemySpawns")
+									if enemySpawns then
+										for _, sp in ipairs(enemySpawns:GetChildren()) do
+											if string.find(string.lower(sp.Name), v332Lower, 1, true) then
+												targetSpawnCF = sp.CFrame * CFrame.new(0, 20, 0)
+												break
+											end
+										end
+									end
+								end
+
+								if not targetSpawnCF and FallbackMobSpawns[v332Lower] then
+									targetSpawnCF = FallbackMobSpawns[v332Lower]
+								end
+
+								if targetSpawnCF then
+									FlyUntilArrivedOrMobFound(targetSpawnCF, v332Lower)
+								end
+
+								-- Re-scan after flying; fallback to nearest alive enemy (AutoFarmNear style) so never stuck idle
+								targetEnemy = PickBestEnemy(true)
+							end
+
+							-- AutoFarmNear proven combat loop: tight wait() + t9.Kill until target dies or quest completes
 							if targetEnemy then
 								if not _G.SelectWeapon then
 									pcall(weaponSc, "Melee")
 								end
 								while _G.Level and targetEnemy and targetEnemy.Parent do
-									local hum = targetEnemy:FindFirstChildOfClass("Humanoid")
+									wait()
+									local hum = targetEnemy:FindFirstChild("Humanoid")
 									local hrp = targetEnemy:FindFirstChild("HumanoidRootPart")
 									if not hum or hum.Health <= 0 or not hrp then
 										break
 									end
-									if not v301("Quest") then
-										break
-									end
-									Mon = v332
+									Mon = targetEnemy.Name
 									PosMon = hrp.Position
 									if not _G.SelectWeapon then
 										pcall(weaponSc, "Melee")
 									end
 									t9.Kill(targetEnemy, _G.Level)
-									task.wait(Sec)
-								end
-								return
-							end
-
-							-- Not in workspace.Enemies yet: check ReplicatedStorage, EnemySpawns, or Fallback coords and fly smoothly without cancelling tween!
-							local targetSpawnCF = nil
-							for _, repMob in ipairs(replicated:GetChildren()) do
-								if string.find(string.lower(repMob.Name), v332Lower, 1, true) and t9.Alive(repMob) and repMob:FindFirstChild("HumanoidRootPart") then
-									targetSpawnCF = repMob.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0)
-									break
-								end
-							end
-
-							if not targetSpawnCF then
-								local enemySpawns = workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("EnemySpawns")
-								if enemySpawns then
-									for _, sp in ipairs(enemySpawns:GetChildren()) do
-										if string.find(string.lower(sp.Name), v332Lower, 1, true) then
-											targetSpawnCF = sp.CFrame * CFrame.new(0, 20, 0)
-											break
-										end
+									if not v301("Quest") then
+										break
 									end
 								end
-							end
-
-							if not targetSpawnCF and FallbackMobSpawns[v332Lower] then
-								targetSpawnCF = FallbackMobSpawns[v332Lower]
-							end
-
-							if targetSpawnCF then
-								FlyUntilArrivedOrMobFound(targetSpawnCF, v332Lower)
 							end
 						end
 					end)
