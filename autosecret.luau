@@ -6379,11 +6379,55 @@ task.wait(2.6)
             end,
         }
 
+        -- [UPGRADED] Format seconds as HH:MM:SS for long cooldowns (e.g. 04:06:00)
+        local function FormatCooldownHMS(seconds)
+            seconds = math.max(0, math.floor(tonumber(seconds) or 0))
+            local h = math.floor(seconds / 3600)
+            local m = math.floor((seconds % 3600) / 60)
+            local s = seconds % 60
+            return string.format("%02d:%02d:%02d", h, m, s)
+        end
+
+        -- [UPGRADED] Parse cooldown text from NPC dialogue (e.g. "4h 6m", "30m", "45s")
+        local function ParseLookoutDialogueCooldown()
+            local total = 0
+            pcall(function()
+                local pg = localPlayer and localPlayer:FindFirstChild("PlayerGui")
+                if not pg then return end
+                for _, d in ipairs(pg:GetDescendants()) do
+                    if (d:IsA("TextLabel") or d:IsA("TextButton")) and d.Visible and type(d.Text) == "string" and #d.Text > 0 then
+                        local txt = d.Text:lower()
+                        if txt:find("lookout duty again in", 1, true) or txt:find("time to think", 1, true) then
+                            local h = tonumber(txt:match("(%d+)%s*h")) or 0
+                            local m = tonumber(txt:match("(%d+)%s*m")) or 0
+                            local s = tonumber(txt:match("(%d+)%s*s")) or 0
+                            local parsed = h * 3600 + m * 60 + s
+                            if parsed > total then
+                                total = parsed
+                            elseif txt:find("time to think", 1, true) and total == 0 then
+                                total = 300 -- Safe 5-minute fallback if NPC is busy without explicit timer
+                            end
+                        end
+                    end
+                end
+            end)
+            return total
+        end
+
         tbl9[33] = {
             Island = "Middle Town",
             Name = "Lookout",
             RetryDelay = 1200,
             Run = function(arg)
+                -- Immediate guard if Lookout is already on cooldown
+                if (HiddenEvent.lookoutCooldownUntil or 0) > os.time() then
+                    local rem = math.max(0, HiddenEvent.lookoutCooldownUntil - os.time())
+                    HiddenEvent.skipped.Lookout = tick() + math.max(60, rem - 30)
+                    UnlockHiddenTask("Lookout", "cooldown active")
+                    HiddenEvent.current = nil
+                    return "Captain needs time (" .. FormatCooldownHMS(rem) .. ")", true
+                end
+
                 local lookout = HiddenEvent.lookout
                 local flag = not lookout
 
@@ -6404,6 +6448,7 @@ task.wait(2.6)
                 end
 
                 if progress.Unlocked then
+                    HiddenEvent.lookoutCooldownUntil = nil
                     local experiencedCaptain = workspace.NPCs:FindFirstChild("Experienced Captain")
                     if experiencedCaptain and HiddenSettle(experiencedCaptain:GetPivot().Position + Vector3.new(0, 1.5, 4), 10) then
                         HiddenEvent.lookout = nil
@@ -6412,16 +6457,26 @@ task.wait(2.6)
                     return "Go to the Experienced Captain for lookout duty"
                 end
 
-                if (progress.SecondsRemaining or 0) > 0 then
-                    local time_ = lookout.time
-                    local n = progress.SecondsRemaining - tick() - time_
+                -- [FIXED] Parentheses around (tick() - time_) + dialogue parser fallback
+                local serverRem = tonumber(progress.SecondsRemaining) or 0
+                local elapsed = tick() - (lookout.time or tick())
+                local remaining = (serverRem > 0) and math.max(0, math.floor(serverRem - elapsed)) or ParseLookoutDialogueCooldown()
 
-                    if n > 300 then
-                        HiddenEvent.retryOverride = HiddenEvent.retryOverride or {}
-                        HiddenEvent.retryOverride.Lookout = n - 60
-                    end
-
-                    return "Captain needs time (" .. FormatMagnetTime(math.max(0, n)) .. ")", n > 300
+                if remaining > 0 then
+                    HiddenEvent.lookoutCooldownUntil = os.time() + remaining
+                    HiddenEvent.retryOverride = HiddenEvent.retryOverride or {}
+                    local skipFor = math.max(60, remaining - 30)
+                    HiddenEvent.retryOverride.Lookout = skipFor
+                    HiddenEvent.skipped.Lookout = tick() + skipFor
+                    UnlockHiddenTask("Lookout", "captain cooldown " .. FormatCooldownHMS(remaining))
+                    HiddenEvent.current = nil
+                    HiddenEvent.arrived = nil
+                    HiddenEvent.islandArrived = nil
+                    HiddenEvent.waitingSince = nil
+                    pcall(HiddenRelease)
+                    pcall(cancelTween)
+                    print("[SecretQuest][Lookout] Cooldown active: " .. FormatCooldownHMS(remaining) .. " -> Skipping to next quest")
+                    return "Captain needs time (" .. FormatCooldownHMS(remaining) .. ")", true
                 end
 
                 local experiencedCaptain = workspace.NPCs:FindFirstChild("Experienced Captain")
@@ -6430,6 +6485,15 @@ task.wait(2.6)
                     arg:InvokeServer("AdvanceIntroduction")
                     HiddenEvent.lookout = nil
                     task.wait(1)
+                    -- Check if AdvanceIntroduction triggered dialogue cooldown
+                    local dlgRem = ParseLookoutDialogueCooldown()
+                    if dlgRem > 0 then
+                        HiddenEvent.lookoutCooldownUntil = os.time() + dlgRem
+                        HiddenEvent.skipped.Lookout = tick() + math.max(60, dlgRem - 30)
+                        UnlockHiddenTask("Lookout", "dialogue cooldown")
+                        HiddenEvent.current = nil
+                        return "Captain needs time (" .. FormatCooldownHMS(dlgRem) .. ")", true
+                    end
                 end
 
                 return "Talk to Experienced Captain (" .. (progress.IntroVisits or 0) .. "/3)"
@@ -7180,6 +7244,10 @@ if v11.stage == "Pickup" and v11.pickup then
         for _, v8 in ipairs(HiddenQuests) do
             -- [UPGRADED] Skip islands that already completed 3/3 stars
             if (tbl11[v8.Island] or 0) >= 3 then
+                continue
+            end
+            -- [UPGRADED] Skip Lookout while Captain cooldown is active
+            if v8.Name == "Lookout" and (HiddenEvent.lookoutCooldownUntil or 0) > os.time() then
                 continue
             end
             if not HiddenEvent.manualAllowedTasks or HiddenEvent.manualAllowedTasks[v8.Name] then
@@ -8157,6 +8225,9 @@ local function HasRemainingAlwaysAvailable(progress)
         end
     end
     for _, q in ipairs(HiddenQuests or {}) do
+        if q.Name == "Lookout" and (HiddenEvent.lookoutCooldownUntil or 0) > os.time() then
+            continue
+        end
         if (islandStars[q.Island] or 0) < 3 and not q.HintIsland and not HiddenPresenceQuests[q.Name] then
             local key = "Sea1/" .. tostring(q.Island) .. "/" .. tostring(q.Name)
             if progress[key] ~= true
