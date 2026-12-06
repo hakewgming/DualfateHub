@@ -28740,24 +28740,168 @@ do
 end
 
 do
+	local lblGachaTimer = GRP_Raids_Fruits_Options:AddLabel("Random Fruit Timer: Checking...")
+	local gachaCooldownUntil = 0
+	local gachaPriceText = ""
+	local lastGachaCheck = 0
+	local lastGachaBuyAttempt = 0
+
+	local function fmtGachaHMS(sec)
+		sec = math.max(0, math.floor(tonumber(sec) or 0))
+		local h = math.floor(sec / 3600)
+		local m = math.floor((sec % 3600) / 60)
+		local s = sec % 60
+		return string.format("%02d:%02d:%02d", h, m, s)
+	end
+
+	local function parseGachaCooldown(resp)
+		if type(resp) ~= "string" then
+			return 0
+		end
+		local lower = resp:lower()
+		local h = tonumber(lower:match("(%d+)%s*hour")) or tonumber(lower:match("(%d+)%s*h")) or 0
+		local m = tonumber(lower:match("(%d+)%s*min")) or tonumber(lower:match("(%d+)%s*m")) or 0
+		local s = tonumber(lower:match("(%d+)%s*sec")) or tonumber(lower:match("(%d+)%s*s")) or 0
+		local total = h * 3600 + m * 60 + s
+		if total == 0 and (lower:find("wait", 1, true) or lower:find("come back", 1, true) or lower:find("cooldown", 1, true)) then
+			total = 120
+		end
+		return total
+	end
+
+	local function refreshGachaStatus(force)
+		if not force and (tick() - lastGachaCheck) < 15 then
+			return
+		end
+		lastGachaCheck = tick()
+		pcall(function()
+			local commF = ReplicatedStorage2:FindFirstChild("Remotes") and ReplicatedStorage2.Remotes:FindFirstChild("CommF_")
+			if not commF then
+				return
+			end
+			local res = commF:InvokeServer("Cousin", "Check")
+			if type(res) == "number" then
+				gachaCooldownUntil = 0
+				gachaPriceText = tostring(res) .. " Beli"
+			elseif type(res) == "string" then
+				local cd = parseGachaCooldown(res)
+				if cd > 0 then
+					gachaCooldownUntil = os.time() + cd
+				else
+					local num = tonumber(res:match("(%d+)"))
+					if num and num >= 1000 then
+						gachaCooldownUntil = 0
+						gachaPriceText = tostring(num) .. " Beli"
+					end
+				end
+			elseif res == false then
+				local tRes = commF:InvokeServer("Cousin", "CheckTime")
+				local cd = parseGachaCooldown(tRes)
+				if cd > 0 then
+					gachaCooldownUntil = os.time() + cd
+				end
+			end
+		end)
+	end
+
+	local function tryRollRandomFruit(manual)
+		if not manual and (tick() - lastGachaBuyAttempt) < 3 then
+			return
+		end
+		lastGachaBuyAttempt = tick()
+		pcall(function()
+			local commF = ReplicatedStorage2:FindFirstChild("Remotes") and ReplicatedStorage2.Remotes:FindFirstChild("CommF_")
+			if not commF then
+				return
+			end
+			-- Always check first so server validates eligibility
+			local checkRes = commF:InvokeServer("Cousin", "Check")
+			if type(checkRes) == "string" then
+				local cd = parseGachaCooldown(checkRes)
+				if cd > 0 then
+					gachaCooldownUntil = os.time() + cd
+					if manual then
+						lib:Notify({
+							Title = "Random Fruit",
+							Description = "Cooldown: " .. fmtGachaHMS(cd),
+							Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
+							Duration = 3
+						})
+					end
+					return
+				end
+			end
+
+			local buyRes = commF:InvokeServer("Cousin", "Buy")
+			if type(buyRes) == "string" then
+				local cd = parseGachaCooldown(buyRes)
+				if cd > 0 then
+					gachaCooldownUntil = os.time() + cd
+				end
+				if manual then
+					lib:Notify({
+						Title = "Random Fruit",
+						Description = buyRes,
+						Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
+						Duration = 4
+					})
+				end
+			elseif buyRes then
+				gachaCooldownUntil = os.time() + 7200
+				lib:Notify({
+					Title = "Random Fruit",
+					Description = "Rolled a Random Fruit successfully!",
+					Icon = "https://raw.githubusercontent.com/hakewgming/DualfateHub/main/assets/logo.png",
+					Duration = 4
+				})
+			end
+			task.delay(1, function()
+				refreshGachaStatus(true)
+			end)
+		end)
+	end
+
 	RandomFF = GRP_Raids_Fruits_Options:AddToggle("Auto_Random_Fruit", {
 		Text = "Auto Random Fruit",
 		Default = false,
 		Callback = function(p295)
 			_G.Random_Auto = p295
+			if p295 then
+				refreshGachaStatus(true)
+				if os.time() >= gachaCooldownUntil then
+					tryRollRandomFruit(false)
+				end
+			end
 		end
 	})
-end
 
-spawn(function()
-	while wait(Sec) do
-		pcall(function()
-			if _G.Random_Auto then
-				ReplicatedStorage2.Remotes.CommF_:InvokeServer("Cousin", "Buy")
-			end
-		end)
-	end
-end)
+	GRP_Raids_Fruits_Options:AddButton({
+		Text = "Roll Random Fruit Now",
+		Func = function()
+			tryRollRandomFruit(true)
+		end
+	})
+
+	task.spawn(function()
+		refreshGachaStatus(true)
+		while task.wait(1) do
+			pcall(function()
+				local rem = gachaCooldownUntil - os.time()
+				if rem > 0 then
+					lblGachaTimer:SetText("Random Fruit Cooldown: " .. fmtGachaHMS(rem))
+				else
+					local priceSuffix = (gachaPriceText ~= "") and (" (" .. gachaPriceText .. ")") or ""
+					lblGachaTimer:SetText("Random Fruit: Ready!" .. priceSuffix)
+					if _G.Random_Auto then
+						tryRollRandomFruit(false)
+					else
+						refreshGachaStatus(false)
+					end
+				end
+			end)
+		end
+	end)
+end
 
 do
 	DropF = GRP_Raids_Fruits_Options:AddToggle("Auto_Drop_Fruit", {

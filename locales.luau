@@ -351,6 +351,7 @@ Locales.vi = {
 	["Select Fruit Shop"] = "Chọn Trái Muốn Mua",
 	["Auto Buy Fruit Shop"] = "Auto Mua Trái Trong Shop",
 	["Auto Random Fruit"] = "Auto Quay Trái Ác Quỷ",
+	["Roll Random Fruit Now"] = "Quay Trái Ác Quỷ Ngay",
 	["Auto Store Fruit"] = "Auto Cất Trái Vào Kho",
 	["Auto Drop Fruit"] = "Auto Thả Trái",
 	["Auto Collect Fruit"] = "Auto Nhặt Trái Rơi",
