@@ -2341,6 +2341,7 @@ do
 	local secretStatusBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Status")
 	local secretControlBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Control")
 	local secretSettingsBox = t15.AutoSecret:AddLeftGroupbox("Auto Secret Settings")
+	local secretTrackerBox = t15.AutoSecret:AddLeftGroupbox("Secret Events & Spawn Tracker")
 
 	local progressBar = secretStatusBox:CreateProgressBar({
 		Text = "Progress: 00 / 40 (0%)",
@@ -2354,6 +2355,14 @@ do
 	local lblStep = secretStatusBox:AddLabel("Step: Idle | Status: Ready")
 	local errorAlert = secretStatusBox:CreateAlertBox({ Text = "" })
 	local secretMiniHUD = v237.CreateMiniHUD and v237:CreateMiniHUD({ Title = "Auto Secret" }) or nil
+
+	local trackerPill = secretTrackerBox:CreateStatusPill({
+		Text = "Scanning Boss :00 & Red Chat..."
+	})
+	local lblBossHint = secretTrackerBox:AddLabel("Boss :00: Loading...")
+	local lblRedChat = secretTrackerBox:AddLabel("Red Chat: Scanning...")
+	local lblBossList = secretTrackerBox:AddLabel("Timed Boss: Loading...")
+	local lblRandomList = secretTrackerBox:AddLabel("Random & Spawn: Loading...")
 
 	local secretAPI = nil
 	local function getSecretAPI()
@@ -2558,6 +2567,16 @@ do
 				else
 					lblStep:SetText("Step: " .. st.step .. " | Status: " .. st.status)
 					errorAlert:Clear()
+				end
+				if api.GetEventTracker then
+					local tr = api.GetEventTracker()
+					if tr then
+						trackerPill:SetStatus(tr.pillText, tr.pillVariant)
+						lblBossHint:SetText(tr.bossSummary)
+						lblRedChat:SetText(tr.redChatText)
+						lblBossList:SetText(tr.bossListText)
+						lblRandomList:SetText(tr.randomListText)
+					end
 				end
 			end)
 		end

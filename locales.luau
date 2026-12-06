@@ -46,6 +46,7 @@ Locales.vi = {
 	["Auto Secret Status"] = "Tiến Độ Auto Secret",
 	["Auto Secret Control"] = "Điều Khiển Auto Secret",
 	["Auto Secret Settings"] = "Cài Đặt Auto Secret",
+	["Secret Events & Spawn Tracker"] = "Theo Dõi Sự Kiện & Boss Ẩn",
 	["Select Weapon"] = "Chọn Vũ Khí",
 	["Farming"] = "Cày Cuốc",
 	["Chest"] = "Lượm Rương",

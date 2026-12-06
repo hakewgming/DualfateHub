@@ -8816,6 +8816,142 @@ function SecretAPI.GetStatus()
     }
 end
 
+local function fmtHMS(sec)
+    sec = math.max(0, math.floor(tonumber(sec) or 0))
+    local h = math.floor(sec / 3600)
+    local m = math.floor((sec % 3600) / 60)
+    local s = sec % 60
+    if h > 0 then
+        return string.format("%02d:%02d:%02d", h, m, s)
+    end
+    return string.format("%02d:%02d", m, s)
+end
+
+function SecretAPI.GetEventTracker()
+    local progress = GetHiddenProgress() or {}
+    local hint = GetHiddenRaidHint() or {}
+    local utc = os.date("!*t")
+    local secToTopHour = (59 - utc.min) * 60 + (60 - utc.sec)
+    local announced = HiddenEvent.announced or {}
+
+    -- 1. Live Boss :00 Hint & Countdown
+    local bossName = hint.Boss and tostring(hint.Boss) or nil
+    local hintState = hint.State and tostring(hint.State) or "Idle"
+    local hintSec = math.max(0, math.floor(tonumber(hint.Seconds) or 0))
+    local hasActiveEvent = false
+    local pillText = "Next Boss :00 in " .. fmtHMS(secToTopHour)
+    local pillVariant = "info"
+
+    local bossSummary
+    if bossName and bossName ~= "" and bossName ~= "nil" then
+        bossSummary = string.format(
+            "Boss :00: %s @ %s | %s (%s)",
+            bossName,
+            tostring(hint.Island or "?"),
+            hintState,
+            fmtHMS(hintSec)
+        )
+        if hintState == "Armed" or hintState == "Triggered" or hintSec <= 120 then
+            hasActiveEvent = true
+            pillText = "BOSS ALERT: " .. bossName .. " (" .. fmtHMS(hintSec) .. ")"
+            pillVariant = "success"
+        end
+    else
+        bossSummary = string.format(
+            "Boss :00: Next in %s (Check Secret Master at :50)",
+            fmtHMS(secToTopHour)
+        )
+    end
+
+    -- 2. Red Chat Alerts detected in this server
+    local redItems = {}
+    local now = tick()
+    for qName, ts in pairs(announced) do
+        local age = now - (tonumber(ts) or 0)
+        if age >= 0 and age < 600 then
+            table.insert(redItems, { name = qName, age = math.floor(age) })
+        end
+    end
+    table.sort(redItems, function(a, b) return a.age < b.age end)
+    local redChatText
+    if #redItems > 0 then
+        local parts = {}
+        for i = 1, math.min(#redItems, 4) do
+            parts[#parts + 1] = string.format("%s (%ds ago)", redItems[i].name, redItems[i].age)
+        end
+        redChatText = "Red Chat: " .. table.concat(parts, " | ")
+        if not hasActiveEvent then
+            pillText = "RED ALERT: " .. redItems[1].name
+            pillVariant = "success"
+        end
+    else
+        redChatText = "Red Chat: None detected in this server yet"
+    end
+
+    -- 3. Timed Boss Awakening Quests (:00) Status List
+    local bossLines = {}
+    local bossDoneCount, bossTotalCount = 0, 0
+    for _, q in ipairs(HiddenQuests or {}) do
+        if q.HintIsland then
+            bossTotalCount += 1
+            local key = "Sea1/" .. tostring(q.Island) .. "/" .. tostring(q.Name)
+            local isDone = progress[key] == true
+            if isDone then
+                bossDoneCount += 1
+            else
+                local isActiveBoss = q.BossNames and HasMatchingActiveAwakenedBoss(q)
+                local isHinted = bossName and IsHiddenBossHinted(hint, q.HintIsland, q.BossNames)
+                local tag = isActiveBoss and "[LIVE]" or (isHinted and ("[NEXT " .. fmtHMS(hintSec) .. "]") or "[WAIT :00]")
+                bossLines[#bossLines + 1] = string.format("%s %s (%s)", tag, q.Name, q.Island)
+            end
+        end
+    end
+    local bossListText = string.format("Timed Boss (%d/%d Done):\n", bossDoneCount, bossTotalCount)
+        .. (#bossLines > 0 and table.concat(bossLines, "\n") or "All Boss Awakening quests completed!")
+
+    -- 4. Random / Spawn / Cooldown Quests Status List
+    local randomLines = {}
+    local rndDoneCount, rndTotalCount = 0, 0
+    for _, q in ipairs(HiddenQuests or {}) do
+        local isRandom = HiddenPresenceQuests[q.Name] ~= nil
+            or q.Name == "Lookout"
+            or q.Name == "X Marks The Spot"
+            or q.Name == "Early Access"
+        if isRandom then
+            rndTotalCount += 1
+            local key = "Sea1/" .. tostring(q.Island) .. "/" .. tostring(q.Name)
+            if progress[key] == true then
+                rndDoneCount += 1
+            else
+                local tag = "[WAIT]"
+                local annAge = now - (tonumber(announced[q.Name]) or 0)
+                local moment = GetHiddenMoment(q.Name)
+                if q.Name == "Lookout" and (HiddenEvent.lookoutCooldownUntil or 0) > os.time() then
+                    tag = "[CD " .. fmtHMS(HiddenEvent.lookoutCooldownUntil - os.time()) .. "]"
+                elseif annAge >= 0 and annAge < 480 then
+                    tag = "[RED CHAT]"
+                elseif moment and moment.Active ~= false then
+                    tag = "[SPAWNED]"
+                elseif (HiddenEvent.skipped[q.Name] or 0) > now then
+                    tag = "[SKIP " .. fmtHMS(HiddenEvent.skipped[q.Name] - now) .. "]"
+                end
+                randomLines[#randomLines + 1] = string.format("%s %s (%s)", tag, q.Name, q.Island)
+            end
+        end
+    end
+    local randomListText = string.format("Random & Spawn (%d/%d Done):\n", rndDoneCount, rndTotalCount)
+        .. (#randomLines > 0 and table.concat(randomLines, "\n") or "All Random/Spawn quests completed!")
+
+    return {
+        pillText = pillText,
+        pillVariant = pillVariant,
+        bossSummary = bossSummary,
+        redChatText = redChatText,
+        bossListText = bossListText,
+        randomListText = randomListText,
+    }
+end
+
 function SecretAPI.SetEnabled(enabled)
     return setAutomationEnabled(enabled == true)
 end
