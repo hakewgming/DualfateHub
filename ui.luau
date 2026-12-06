@@ -245,21 +245,126 @@ local function Create(className, props, children)
 	return inst
 end
 
-local function Tween(obj, duration, props, style, dir)
-	if perfMode == "low" then
-		for k, v in pairs(props) do
-			pcall(function() obj[k] = v end)
+-- ============================================================================
+-- 3B. SPRING & BOUNCE PHYSICS ENGINE (AnimPresets + Safe Auto-Cancel Tween)
+-- ============================================================================
+local AnimPresets = {
+	BounceOpen = TweenInfo.new(0.45, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+	SmoothClose = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.In),
+	MicroTap = TweenInfo.new(0.18, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
+	SlidePage = TweenInfo.new(0.35, Enum.EasingStyle.Quart, Enum.EasingDirection.Out),
+	LowEnd = TweenInfo.new(0.12, Enum.EasingStyle.Linear, Enum.EasingDirection.Out),
+}
+Library.AnimPresets = AnimPresets
+
+-- Tracks running tweens per Instance + Property so conflicting tweens are ALWAYS cancelled first
+local activeTweens = setmetatable({}, { __mode = "k" })
+
+local function CancelTweensFor(obj, props)
+	local map = activeTweens[obj]
+	if not map then return end
+	for propName in pairs(props) do
+		local oldTw = map[propName]
+		if oldTw then
+			pcall(function() oldTw:Cancel() end)
+			map[propName] = nil
 		end
-		return nil
+	end
+end
+
+local function PlayTween(obj, presetInfo, props)
+	if not obj or not props then return nil end
+	CancelTweensFor(obj, props)
+	local info = (perfMode == "low") and AnimPresets.LowEnd or (presetInfo or AnimPresets.SlidePage)
+	local ok, t = pcall(function()
+		return TweenService:Create(obj, info, props)
+	end)
+	if not ok or not t then return nil end
+	local map = activeTweens[obj]
+	if not map then
+		map = {}
+		activeTweens[obj] = map
+	end
+	for propName in pairs(props) do
+		map[propName] = t
+	end
+	t.Completed:Connect(function()
+		local m = activeTweens[obj]
+		if not m then return end
+		for propName in pairs(props) do
+			if m[propName] == t then m[propName] = nil end
+		end
+	end)
+	t:Play()
+	return t
+end
+
+local function Tween(obj, duration, props, style, dir)
+	if not obj or not props then return nil end
+	if perfMode == "low" then
+		return PlayTween(obj, AnimPresets.LowEnd, props)
 	end
 	local info = TweenInfo.new(
 		duration or 0.22,
 		style or Enum.EasingStyle.Quint,
 		dir or Enum.EasingDirection.Out
 	)
-	local t = TweenService:Create(obj, info, props)
-	t:Play()
-	return t
+	return PlayTween(obj, info, props)
+end
+
+-- Micro-Interaction Tap Bounce (Press -> 0.96, Release -> 1.0 Back.Out + Stroke #FF2A4B)
+local function AttachTapBounce(btn, strokeObj, getRestColor)
+	if not btn then return end
+	local tapScale = btn:FindFirstChild("TapBounceScale")
+	if not tapScale then
+		tapScale = Create("UIScale", { Name = "TapBounceScale", Scale = 1, Parent = btn })
+	end
+	local pressInfo = TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local function onPress()
+		PlayTween(tapScale, pressInfo, { Scale = 0.96 })
+		if strokeObj then
+			Tween(strokeObj, 0.1, { Color = Theme.Accent })
+		end
+	end
+	local function onRelease()
+		PlayTween(tapScale, AnimPresets.MicroTap, { Scale = 1 })
+		if strokeObj and getRestColor then
+			Tween(strokeObj, 0.16, { Color = getRestColor() })
+		end
+	end
+	btn.MouseButton1Down:Connect(onPress)
+	btn.MouseButton1Up:Connect(onRelease)
+	btn.MouseLeave:Connect(function()
+		if tapScale.Scale ~= 1 then
+			PlayTween(tapScale, AnimPresets.MicroTap, { Scale = 1 })
+		end
+	end)
+end
+
+-- Staggered Cascade Entrance (0.025s per card in High-End mode; disabled in Low-End)
+local cascadeTokens = setmetatable({}, { __mode = "k" })
+local function CascadeChildren(container)
+	if perfMode == "low" or not container or not container.Parent then return end
+	local tok = (cascadeTokens[container] or 0) + 1
+	cascadeTokens[container] = tok
+	local idx = 0
+	for _, child in ipairs(container:GetChildren()) do
+		if child:IsA("GuiObject") and child.Visible then
+			idx += 1
+			if idx > 16 then break end
+			local sc = child:FindFirstChildOfClass("UIScale")
+			if not sc then
+				sc = Create("UIScale", { Name = "TapBounceScale", Scale = 1, Parent = child })
+			end
+			sc.Scale = 0.9
+			local delaySec = (idx - 1) * 0.025
+			task.delay(delaySec, function()
+				if cascadeTokens[container] == tok and sc and sc.Parent then
+					PlayTween(sc, AnimPresets.SlidePage, { Scale = 1 })
+				end
+			end)
+		end
+	end
 end
 
 local function GetGuiParent()
@@ -571,10 +676,13 @@ end
 
 local activeScreenGui = nil
 local activeMainFrame = nil
+local activeMainScale = nil
+local activeBaseSafeScale = 1
 local activeNotifyContainer = nil
 local activeLogoAsset = ""
 local onboardingDone = false
 local isVisible = false
+local menuVisToken = 0
 
 local function SetMenuVisible(state)
 	isVisible = state
@@ -583,12 +691,33 @@ local function SetMenuVisible(state)
 		-- Wait until onboarding finishes; onboarding will auto-reveal
 		return
 	end
+	menuVisToken += 1
+	local myTok = menuVisToken
+	local baseS = activeBaseSafeScale or 1
 	if state then
 		activeMainFrame.Visible = true
-		activeMainFrame.BackgroundTransparency = (perfMode == "low") and 0 or 0.24
-		Tween(activeMainFrame, 0.22, { BackgroundTransparency = (perfMode == "low") and 0 or 0.04 })
+		if activeMainScale then
+			activeMainScale.Scale = baseS * 0.82
+			PlayTween(activeMainScale, AnimPresets.BounceOpen, { Scale = baseS })
+		end
+		activeMainFrame.BackgroundTransparency = 1
+		PlayTween(activeMainFrame, AnimPresets.BounceOpen, { BackgroundTransparency = (perfMode == "low") and 0 or 0.04 })
 	else
-		activeMainFrame.Visible = false
+		local closeTw = nil
+		if activeMainScale then
+			closeTw = PlayTween(activeMainScale, AnimPresets.SmoothClose, { Scale = baseS * 0.85 })
+		end
+		local bgTw = PlayTween(activeMainFrame, AnimPresets.SmoothClose, { BackgroundTransparency = 1 })
+		local waitTw = closeTw or bgTw
+		if waitTw then
+			waitTw.Completed:Connect(function(stState)
+				if stState == Enum.PlaybackState.Completed and menuVisToken == myTok and not isVisible and activeMainFrame then
+					activeMainFrame.Visible = false
+				end
+			end)
+		else
+			activeMainFrame.Visible = false
+		end
 	end
 end
 
@@ -640,20 +769,29 @@ function Library:ShowNotify(opts)
 		})
 	end
 
+	local slot = Create("Frame", {
+		Name = "ToastSlot",
+		Size = UDim2.new(1, 0, 0, 64),
+		BackgroundTransparency = 1,
+		ClipsDescendants = false,
+		Parent = activeNotifyContainer,
+	})
+
 	local toast = Create("Frame", {
 		Name = "Toast",
-		Size = UDim2.new(1, 0, 0, 62),
+		Size = UDim2.new(1, 0, 1, 0),
+		Position = UDim2.new(1, 32, 0, 0),
 		BackgroundColor3 = Theme.BgCard,
 		BackgroundTransparency = (perfMode == "low") and 0 or 0.06,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
-		Parent = activeNotifyContainer,
+		Parent = slot,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(0, 10) }),
 		Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1 }),
 		Create("Frame", {
 			Size = UDim2.new(0, 3, 1, 0),
-			BackgroundColor3 = Theme.AccentNeon,
+			BackgroundColor3 = Theme.Accent,
 			BorderSizePixel = 0,
 		}),
 	})
@@ -663,12 +801,12 @@ function Library:ShowNotify(opts)
 
 	Create("TextLabel", {
 		Size = UDim2.new(1, -60, 0, 18),
-		Position = UDim2.fromOffset(54, 9),
+		Position = UDim2.fromOffset(54, 8),
 		BackgroundTransparency = 1,
 		Text = T(tostring(title)),
 		Font = Enum.Font.GothamBold,
 		TextSize = 12,
-		TextColor3 = Theme.AccentNeon,
+		TextColor3 = Theme.Accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = toast,
@@ -676,7 +814,7 @@ function Library:ShowNotify(opts)
 
 	Create("TextLabel", {
 		Size = UDim2.new(1, -60, 0, 26),
-		Position = UDim2.fromOffset(54, 28),
+		Position = UDim2.fromOffset(54, 26),
 		BackgroundTransparency = 1,
 		Text = T(tostring(desc)),
 		Font = Enum.Font.GothamMedium,
@@ -689,14 +827,36 @@ function Library:ShowNotify(opts)
 		Parent = toast,
 	})
 
-	toast.Position = UDim2.new(1, 30, 0, 0)
-	Tween(toast, 0.25, { Position = UDim2.new(0, 0, 0, 0) })
+	-- Bottom countdown progress bar
+	local timerBar = Create("Frame", {
+		Name = "TimerBar",
+		Size = UDim2.new(1, -3, 0, 2),
+		Position = UDim2.new(0, 3, 1, -2),
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
+		BorderSizePixel = 0,
+		Parent = toast,
+	}, {
+		Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Theme.Accent),
+				ColorSequenceKeypoint.new(1, Theme.Silver),
+			}),
+		}),
+	})
+
+	PlayTween(toast, AnimPresets.BounceOpen, { Position = UDim2.fromOffset(0, 0) })
+	local timerTw = TweenService:Create(timerBar, TweenInfo.new(duration, Enum.EasingStyle.Linear), { Size = UDim2.new(0, 0, 0, 2) })
+	timerTw:Play()
 
 	task.delay(duration, function()
 		if toast and toast.Parent then
-			local tw = Tween(toast, 0.2, { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0) })
-			if tw then tw.Completed:Wait() end
-			if toast and toast.Parent then toast:Destroy() end
+			local outTw = PlayTween(toast, AnimPresets.SmoothClose, { Position = UDim2.new(1, 36, 0, 0), BackgroundTransparency = 1 })
+			if outTw then outTw.Completed:Wait() end
+			if slot and slot.Parent then
+				local colTw = PlayTween(slot, AnimPresets.LowEnd, { Size = UDim2.new(1, 0, 0, 0) })
+				if colTw then colTw.Completed:Wait() end
+				if slot and slot.Parent then slot:Destroy() end
+			end
 		end
 	end)
 end
@@ -1097,7 +1257,18 @@ function Library:CreateWindow(config)
 		if islandExpanded then
 			islandStep.Visible = true
 			islandTrack.Visible = true
-			Tween(islandBtn, 0.24, { Size = UDim2.fromOffset(290, 72) })
+			if perfMode == "high" then
+				islandStep.Position = UDim2.fromOffset(14, 22)
+				islandStep.TextTransparency = 1
+				islandTrack.Position = UDim2.fromOffset(12, 48)
+				PlayTween(islandStep, AnimPresets.SlidePage, { Position = UDim2.fromOffset(14, 30), TextTransparency = 0 })
+				PlayTween(islandTrack, AnimPresets.SlidePage, { Position = UDim2.fromOffset(12, 54) })
+			else
+				islandStep.Position = UDim2.fromOffset(14, 30)
+				islandStep.TextTransparency = 0
+				islandTrack.Position = UDim2.fromOffset(12, 54)
+			end
+			PlayTween(islandBtn, AnimPresets.BounceOpen, { Size = UDim2.fromOffset(296, 72) })
 			if autoCollapseSec and autoCollapseSec > 0 then
 				task.delay(autoCollapseSec, function()
 					if islandCollapseToken == myToken and islandExpanded then
@@ -1106,9 +1277,10 @@ function Library:CreateWindow(config)
 				end)
 			end
 		else
-			Tween(islandBtn, 0.22, { Size = UDim2.fromOffset(238, 30) })
+			PlayTween(islandStep, AnimPresets.LowEnd, { TextTransparency = 1 })
+			PlayTween(islandBtn, AnimPresets.MicroTap, { Size = UDim2.fromOffset(238, 30) })
 			task.delay(0.18, function()
-				if not islandExpanded and islandStep and islandStep.Parent then
+				if islandCollapseToken == myToken and not islandExpanded and islandStep and islandStep.Parent then
 					islandStep.Visible = false
 					islandTrack.Visible = false
 				end
@@ -1166,6 +1338,8 @@ function Library:CreateWindow(config)
 	isVisible = false
 
 	local uiScale = Create("UIScale", { Scale = 1, Parent = mainFrame })
+	activeMainScale = uiScale
+	activeBaseSafeScale = 1
 	local function UpdateSafeLayout()
 		local cam = workspace.CurrentCamera
 		if not cam then return end
@@ -1174,7 +1348,10 @@ function Library:CreateWindow(config)
 		local availW = math.max(280, vp.X - 28)
 		local availH = math.max(210, vp.Y - topSafe - 16)
 		local s = math.clamp(math.min(1, availW / BASE_W, availH / BASE_H), 0.62, 1)
-		uiScale.Scale = s
+		activeBaseSafeScale = s
+		if isVisible then
+			uiScale.Scale = s
+		end
 		mainFrame.Position = UDim2.new(0.5, 0, 0, math.floor(topSafe + availH * 0.5))
 	end
 	UpdateSafeLayout()
@@ -1298,6 +1475,30 @@ function Library:CreateWindow(config)
 			Parent = floatBtn,
 		})
 	end
+	local floatScale = Create("UIScale", { Name = "FloatBounceScale", Scale = 1, Parent = floatBtn })
+	local floatBounceToken = 0
+	TrackConn(floatBtn.InputBegan:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			floatBounceToken += 1
+			PlayTween(floatScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 0.88 })
+		end
+	end))
+	TrackConn(floatBtn.InputEnded:Connect(function(input)
+		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+			floatBounceToken += 1
+			local myTok = floatBounceToken
+			if perfMode == "high" then
+				PlayTween(floatScale, TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Scale = 1.05 })
+				task.delay(0.095, function()
+					if floatBounceToken == myTok and floatScale and floatScale.Parent then
+						PlayTween(floatScale, AnimPresets.MicroTap, { Scale = 1 })
+					end
+				end)
+			else
+				PlayTween(floatScale, AnimPresets.LowEnd, { Scale = 1 })
+			end
+		end
+	end))
 	MakeDraggable(floatBtn, floatBtn, function()
 		Library.ToggleUI()
 	end)
@@ -1375,16 +1576,28 @@ function Library:CreateWindow(config)
 		}),
 	})
 
-	-- App Nav Buttons
+	-- App Nav Buttons with Smooth Sliding Neon Red Underline Indicator
 	local navPages = {
-		{ id = "HOME", key = "HOME", frame = homePage },
-		{ id = "FEATURES", key = "FEATURES", frame = featuresPage },
-		{ id = "INFO", key = "INFO", frame = infoPage },
+		{ id = "HOME", key = "HOME", frame = homePage, idx = 1 },
+		{ id = "FEATURES", key = "FEATURES", frame = featuresPage, idx = 2 },
+		{ id = "INFO", key = "INFO", frame = infoPage, idx = 3 },
 	}
 	local navButtons = {}
 	local activeTopNav = "HOME"
 
+	local navIndicator = Create("Frame", {
+		Name = "NavSlidingUnderline",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 16 - 100, 1, -2),
+		Size = UDim2.fromOffset(64, 2),
+		BackgroundColor3 = Theme.Accent,
+		BorderSizePixel = 0,
+		ZIndex = 6,
+		Parent = topBar,
+	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+
 	local function SwitchTopNav(targetId)
+		local changed = (activeTopNav ~= targetId)
 		activeTopNav = targetId
 		for _, entry in ipairs(navPages) do
 			local isAct = (entry.id == targetId)
@@ -1392,10 +1605,17 @@ function Library:CreateWindow(config)
 			local nb = navButtons[entry.id]
 			if nb then
 				Tween(nb.label, 0.16, { TextColor3 = isAct and Theme.TextPrimary or Theme.TextMuted })
-				Tween(nb.underline, 0.16, {
-					BackgroundTransparency = isAct and 0 or 1,
-					Size = isAct and UDim2.new(0.7, 0, 0, 2) or UDim2.new(0.1, 0, 0, 2),
-				})
+			end
+			if isAct then
+				local targetX = 16 + (entry.idx - 2) * 100
+				PlayTween(navIndicator, AnimPresets.SlidePage, { Position = UDim2.new(0.5, targetX, 1, -2) })
+				if changed and perfMode == "high" then
+					if entry.id == "FEATURES" and gridView and gridView.Visible and gridScroll then
+						CascadeChildren(gridScroll)
+					elseif entry.id == "INFO" then
+						CascadeChildren(infoPage)
+					end
+				end
 			end
 		end
 	end
@@ -1419,20 +1639,11 @@ function Library:CreateWindow(config)
 			Parent = btn,
 		})
 		BindText(lbl, entry.key)
-		local underline = Create("Frame", {
-			AnchorPoint = Vector2.new(0.5, 1),
-			Position = UDim2.new(0.5, 0, 1, -2),
-			Size = UDim2.new(0.1, 0, 0, 2),
-			BackgroundColor3 = Theme.AccentNeon,
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			Parent = btn,
-		}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
 		btn.MouseButton1Click:Connect(function()
 			SwitchTopNav(entry.id)
 		end)
-		navButtons[entry.id] = { btn = btn, label = lbl, underline = underline }
+		navButtons[entry.id] = { btn = btn, label = lbl }
 	end
 	SwitchTopNav("HOME")
 
@@ -1724,9 +1935,16 @@ function Library:CreateWindow(config)
 		activeCategory = nil
 		detailView.Visible = false
 		gridView.Visible = true
-		gridView.Position = UDim2.fromScale(0, 0)
+		if perfMode == "high" then
+			gridView.Position = UDim2.new(0, 0, 0, 12)
+			PlayTween(gridView, AnimPresets.SlidePage, { Position = UDim2.fromScale(0, 0) })
+			CascadeChildren(gridScroll)
+		else
+			gridView.Position = UDim2.fromScale(0, 0)
+		end
 	end
 
+	AttachTapBounce(backBtn, backBtn:FindFirstChildOfClass("UIStroke"))
 	backBtn.MouseButton1Click:Connect(CloseCategoryDetail)
 
 	local function OpenCategoryDetail(catObj)
@@ -1746,16 +1964,21 @@ function Library:CreateWindow(config)
 			end
 		end
 
+		-- Strictly hide GridView so it never bleeds through behind DetailView
+		gridView.Visible = false
+		detailView.Visible = true
+		if perfMode == "high" then
+			detailView.Position = UDim2.new(0, 0, 0, 12)
+			PlayTween(detailView, AnimPresets.SlidePage, { Position = UDim2.fromScale(0, 0) })
+		else
+			detailView.Position = UDim2.fromScale(0, 0)
+		end
+
 		if catObj._activeSection then
 			catObj:_selectSection(catObj._activeSection)
 		elseif catObj._sections[1] then
 			catObj:_selectSection(catObj._sections[1])
 		end
-
-		-- Strictly hide GridView so it never bleeds through behind DetailView
-		gridView.Visible = false
-		detailView.Visible = true
-		detailView.Position = UDim2.fromScale(0, 0)
 	end
 
 	-- Global Search across Categories & Controls
@@ -2080,17 +2303,39 @@ function Library:CreateWindow(config)
 				Parent = track,
 			}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
 
+			local toggleToken = 0
 			local obj = { Value = state }
 			function obj:SetValue(val)
 				state = val == true
 				obj.Value = state
-				Tween(track, 0.16, { BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff })
-				Tween(knob, 0.16, { Position = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7) })
+				toggleToken += 1
+				local myTok = toggleToken
+				local targetPos = state and UDim2.new(1, -17, 0.5, -7) or UDim2.new(0, 3, 0.5, -7)
+				PlayTween(track, AnimPresets.MicroTap, { BackgroundColor3 = state and Theme.Accent or Theme.ToggleOff })
 				Tween(textLabel, 0.16, { TextColor3 = state and Theme.TextPrimary or Theme.TextSecondary })
 				Tween(rowStroke, 0.16, { Color = state and Theme.Accent or Theme.BorderMain })
+				if perfMode == "high" then
+					-- Squash & Stretch mid-travel then spring settle on target side
+					local midPos = state and UDim2.new(0.5, -8, 0.5, -6) or UDim2.new(0.5, -12, 0.5, -6)
+					PlayTween(knob, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+						Size = UDim2.fromOffset(20, 12),
+						Position = midPos,
+					})
+					task.delay(0.075, function()
+						if toggleToken == myTok and knob and knob.Parent then
+							PlayTween(knob, AnimPresets.MicroTap, {
+								Size = UDim2.fromOffset(14, 14),
+								Position = targetPos,
+							})
+						end
+					end)
+				else
+					PlayTween(knob, AnimPresets.LowEnd, { Size = UDim2.fromOffset(14, 14), Position = targetPos })
+				end
 				if callback then task.spawn(function() pcall(callback, state) end) end
 			end
 
+			AttachTapBounce(row, rowStroke, function() return state and Theme.Accent or Theme.BorderMain end)
 			row.MouseEnter:Connect(function()
 				Tween(row, 0.12, { BackgroundColor3 = Theme.BgElementHover })
 				Tween(rowStroke, 0.12, { Color = Theme.Accent })
@@ -2147,6 +2392,8 @@ function Library:CreateWindow(config)
 				Parent = btn,
 			})
 
+			local btnStroke = btn:FindFirstChildOfClass("UIStroke")
+			AttachTapBounce(btn, btnStroke, function() return Theme.Accent end)
 			btn.MouseEnter:Connect(function() Tween(btn, 0.12, { BackgroundColor3 = Theme.AccentDark }) end)
 			btn.MouseLeave:Connect(function() Tween(btn, 0.12, { BackgroundColor3 = Theme.AccentDeep }) end)
 			btn.MouseButton1Click:Connect(function()
@@ -2475,27 +2722,42 @@ function Library:CreateWindow(config)
 			})
 
 			local isOpen = false
+			local dropAnimToken = 0
 			local optButtons = {}
+			AttachTapBounce(headerBtn, headerBtn:FindFirstChildOfClass("UIStroke"))
 			local function SetOpen(st)
 				if st then
 					CloseActiveDropdown()
 				end
 				isOpen = st
+				dropAnimToken += 1
+				local myTok = dropAnimToken
 				if isOpen then
 					local absPos = headerBtn.AbsolutePosition
 					local absSize = headerBtn.AbsoluteSize
 					local h = math.min(#values * 27 + 12, 140)
 					local w = math.max(160, absSize.X)
 					tray.Position = UDim2.fromOffset(absPos.X, absPos.Y + absSize.Y + 4)
-					tray.Size = UDim2.fromOffset(w, h)
+					tray.Size = UDim2.fromOffset(w, 0)
 					tray.Visible = true
-					Tween(chevron, 0.16, { Rotation = 180 })
+					PlayTween(tray, AnimPresets.BounceOpen, { Size = UDim2.fromOffset(w, h) })
+					PlayTween(chevron, AnimPresets.MicroTap, { Rotation = 180 })
 					activeDropdownCloseFn = function()
 						if isOpen then SetOpen(false) end
 					end
 				else
-					tray.Visible = false
-					Tween(chevron, 0.16, { Rotation = 0 })
+					PlayTween(chevron, AnimPresets.MicroTap, { Rotation = 0 })
+					local curW = tray.Size.X.Offset
+					local tw = PlayTween(tray, AnimPresets.SmoothClose, { Size = UDim2.fromOffset(curW, 0) })
+					if tw then
+						tw.Completed:Connect(function(stState)
+							if stState == Enum.PlaybackState.Completed and dropAnimToken == myTok and not isOpen then
+								tray.Visible = false
+							end
+						end)
+					else
+						tray.Visible = false
+					end
 				end
 			end
 
@@ -2664,6 +2926,7 @@ function Library:CreateWindow(config)
 				end)
 			end
 
+			AttachTapBounce(card, cardStroke)
 			card.MouseEnter:Connect(function()
 				if cardStroke then Tween(cardStroke, 0.14, { Color = Theme.AccentNeon }) end
 				Tween(card, 0.14, { BackgroundColor3 = Theme.BgElementHover })
@@ -2716,6 +2979,7 @@ function Library:CreateWindow(config)
 					Parent = qBtn,
 				})
 				BindText(qLbl, tabName)
+				AttachTapBounce(qBtn, qStroke)
 				qBtn.MouseEnter:Connect(function()
 					if qStroke then Tween(qStroke, 0.14, { Color = Theme.Accent }) end
 				end)
@@ -2733,6 +2997,9 @@ function Library:CreateWindow(config)
 			for _, s in ipairs(Category._sections) do
 				local isAct = (s == secObj)
 				if s._page then s._page.Visible = isAct end
+				if isAct and s._page then
+					CascadeChildren(s._page)
+				end
 				if s._pillBtn then
 					Tween(s._pillBtn, 0.15, {
 						BackgroundColor3 = isAct and Theme.AccentDark or Theme.BgCard,
