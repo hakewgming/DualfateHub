@@ -1930,9 +1930,36 @@ end
     end
 
     HiddenDialogueLoop = function()
+        local lastAutoPromptAt = 0
         while true do
             if Settings["Auto Secret Quest"] then
                 pcall(AutoHiddenDialogue)
+                if tick() - lastAutoPromptAt >= 1.5 then
+                    pcall(function()
+                        local pg = localPlayer and localPlayer:FindFirstChild("PlayerGui")
+                        local ppGui = pg and pg:FindFirstChild("ProximityPrompts")
+                        if ppGui then
+                            local hasVisiblePrompt = false
+                            for _, d in ipairs(ppGui:GetDescendants()) do
+                                if d:IsA("GuiButton") and d.Visible and d.AbsoluteSize.X > 10 then
+                                    hasVisiblePrompt = true
+                                    break
+                                end
+                            end
+                            if hasVisiblePrompt then
+                                local c = localPlayer.Character
+                                local hrp = c and c:FindFirstChild("HumanoidRootPart")
+                                if hrp and type(FindHiddenPromptNear) == "function" and type(HoldHiddenPrompt) == "function" then
+                                    local nearPrompt = FindHiddenPromptNear({ workspace }, hrp.Position, 18)
+                                    if nearPrompt then
+                                        lastAutoPromptAt = tick()
+                                        HoldHiddenPrompt(nearPrompt)
+                                    end
+                                end
+                            end
+                        end
+                    end)
+                end
                 task.wait(0.3)
             else
                 task.wait(0.5)
@@ -3031,13 +3058,80 @@ end
         return v10
     end
 
+    -- [UPGRADED] Bulletproof Mobile & PC ProximityPrompt trigger (supports both Tap & Hold)
+    local function TriggerMobilePromptUI(holdDuration)
+        local pg = localPlayer and localPlayer:FindFirstChild("PlayerGui")
+        local ppGui = pg and pg:FindFirstChild("ProximityPrompts")
+        if not ppGui then
+            return false
+        end
+        local holdTime = math.max(0.08, (tonumber(holdDuration) or 0) + 0.18)
+        for _, d in ipairs(ppGui:GetDescendants()) do
+            if d:IsA("GuiButton") and d.Visible and d.AbsoluteSize.X > 10 and d.AbsoluteSize.Y > 10 then
+                local fired = false
+                if type(getconnections) == "function" then
+                    for _, conn in ipairs(getconnections(d.InputBegan)) do
+                        if conn.Function then pcall(conn.Function); fired = true end
+                    end
+                    for _, conn in ipairs(getconnections(d.MouseButton1Down)) do
+                        if conn.Function then pcall(conn.Function); fired = true end
+                    end
+                    if fired then
+                        task.wait(holdTime)
+                    end
+                    for _, conn in ipairs(getconnections(d.MouseButton1Up)) do
+                        if conn.Function then pcall(conn.Function) end
+                    end
+                    for _, conn in ipairs(getconnections(d.MouseButton1Click)) do
+                        if conn.Function then pcall(conn.Function) end
+                    end
+                    for _, conn in ipairs(getconnections(d.Activated)) do
+                        if conn.Function then pcall(conn.Function) end
+                    end
+                end
+                if not fired then
+                    local cx = d.AbsolutePosition.X + d.AbsoluteSize.X * 0.5
+                    local cy = d.AbsolutePosition.Y + d.AbsoluteSize.Y * 0.5 + 36
+                    pcall(function()
+                        VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, true, game, 0)
+                        task.wait(holdTime)
+                        VirtualInputManager:SendMouseButtonEvent(cx, cy, 0, false, game, 0)
+                    end)
+                end
+                return true
+            end
+        end
+        return false
+    end
+
     HoldHiddenPrompt = function(arg)
-        if not pcall(function()
+        if not arg or not arg.Parent then
+            return
+        end
+        local dur = tonumber(arg.HoldDuration) or 0
+        pcall(function()
+            arg.RequiresLineOfSight = false
+        end)
+
+        -- Method 1: Native executor fireproximityprompt (instant for both tap & hold on Mobile/PC)
+        if type(fireproximityprompt) == "function" then
+            pcall(fireproximityprompt, arg)
+            if dur > 0 then
+                task.wait(0.1)
+                pcall(fireproximityprompt, arg, dur + 0.2)
+            end
+        end
+
+        -- Method 2: Roblox ProximityPrompt InputHoldBegin / InputHoldEnd (handles both tap=0 and hold>0)
+        pcall(function()
             arg:InputHoldBegin()
-            task.wait(arg.HoldDuration + 0.35)
+            task.wait(dur > 0 and (dur + 0.25) or 0.08)
             arg:InputHoldEnd()
-        end) and fireproximityprompt then
-            pcall(fireproximityprompt, arg, arg.HoldDuration + 0.35)
+        end)
+
+        -- Method 3: Mobile ProximityPrompts ScreenGui direct touch/press-and-hold fallback
+        if arg and arg.Parent and arg.Enabled then
+            pcall(TriggerMobilePromptUI, dur)
         end
     end
 
@@ -5845,7 +5939,7 @@ task.wait(2.6)
                         handle = handle and handle:FindFirstChildOfClass("ProximityPrompt")
 
                         if handle and handle.Enabled then
-                            pcall(fireproximityprompt, handle)
+                            pcall(HoldHiddenPrompt, handle)
                         else
                             arg:FireServer("ClaimHat")
                         end
@@ -6852,7 +6946,7 @@ if v11.stage == "Pickup" and v11.pickup then
                     local openPrompt = persistentParts and persistentParts:FindFirstChild("OpenPrompt", true)
 
                     if openPrompt and HiddenSettle(openPrompt.Parent.Position + Vector3.new(0, 2, 3), 6) then
-                        fireproximityprompt(openPrompt)
+                        HoldHiddenPrompt(openPrompt)
                         task.wait(1.5)
                     end
 
@@ -8351,7 +8445,7 @@ if XMarkQuest then
             local chest=persistent and persistent:FindFirstChild("Buried Treasure")
             local prompt=chest and chest:FindFirstChildWhichIsA("ProximityPrompt",true)
             if prompt and HiddenSettle(prompt.Parent.Position+Vector3.new(0,2,3),6) then
-                pcall(function() fireproximityprompt(prompt) end); task.wait(0.5)
+                pcall(function() HoldHiddenPrompt(prompt) end); task.wait(0.5)
             end
             return "Open Buried Treasure"
         elseif stage=="Enemies" then
