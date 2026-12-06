@@ -146,36 +146,39 @@ end
 -- 2. DESIGN SYSTEM: CYBER BLADE & TWIN ECLIPSE
 -- ============================================================================
 local Theme = {
-	BgDeep = Color3.fromRGB(11, 13, 14),         -- #0B0D0E
-	BgWindow = Color3.fromRGB(13, 16, 18),       -- #0D1012
-	BgIsland = Color3.fromRGB(8, 8, 8),          -- #080808
-	BgCard = Color3.fromRGB(19, 23, 27),         -- #13171B
-	BgDropdown = Color3.fromRGB(20, 25, 29),     -- #14191D
-	BgElement = Color3.fromRGB(22, 28, 32),
-	BgElementHover = Color3.fromRGB(28, 37, 42),
-	BgInput = Color3.fromRGB(12, 16, 18),
+	BgDeep = Color3.fromRGB(10, 11, 13),         -- #0A0B0D Carbon Black
+	BgWindow = Color3.fromRGB(17, 19, 24),       -- #111318 Carbon Gradient End
+	BgIsland = Color3.fromRGB(8, 8, 10),         -- #08080A
+	BgCard = Color3.fromRGB(19, 21, 26),         -- #13151A Dark Titanium
+	BgDropdown = Color3.fromRGB(21, 24, 30),     -- #15181E
+	BgElement = Color3.fromRGB(24, 27, 34),      -- #181B22
+	BgElementHover = Color3.fromRGB(31, 35, 44), -- #1F232C
+	BgInput = Color3.fromRGB(14, 16, 20),        -- #0E1014
 
-	BorderMain = Color3.fromRGB(31, 41, 55),     -- #1F2937
-	BorderSoft = Color3.fromRGB(38, 50, 60),
+	BorderMain = Color3.fromRGB(38, 42, 52),     -- #262A34 Dark Metallic Silver
+	BorderSoft = Color3.fromRGB(50, 56, 70),     -- #323846
 
-	Accent = Color3.fromRGB(16, 185, 129),       -- #10B981
-	AccentNeon = Color3.fromRGB(0, 255, 136),    -- #00FF88
-	AccentDark = Color3.fromRGB(12, 64, 46),
-	AccentDeep = Color3.fromRGB(11, 38, 29),
+	Accent = Color3.fromRGB(255, 42, 75),        -- #FF2A4B Neon Red LED
+	AccentNeon = Color3.fromRGB(255, 42, 75),    -- #FF2A4B Neon Red LED
+	AccentDark = Color3.fromRGB(159, 18, 57),    -- #9F1239 Deep Crimson
+	AccentDeep = Color3.fromRGB(59, 10, 24),     -- #3B0A18 Dark Crimson Fill
 
-	ErrorBg = Color3.fromRGB(45, 22, 25),
-	ErrorBorder = Color3.fromRGB(239, 68, 68),
+	Silver = Color3.fromRGB(226, 232, 240),      -- #E2E8F0 Metallic Silver
+	SilverBright = Color3.fromRGB(248, 250, 252),-- #F8FAFC Bright Metallic Silver
+
+	ErrorBg = Color3.fromRGB(48, 16, 24),
+	ErrorBorder = Color3.fromRGB(255, 42, 75),
 	ErrorText = Color3.fromRGB(254, 202, 202),
 	WarnBg = Color3.fromRGB(46, 36, 16),
 	WarnBorder = Color3.fromRGB(245, 158, 11),
 	WarnText = Color3.fromRGB(253, 230, 138),
 
-	ToggleOff = Color3.fromRGB(36, 44, 50),
-	Knob = Color3.fromRGB(245, 255, 250),
+	ToggleOff = Color3.fromRGB(38, 42, 52),      -- #262A34
+	Knob = Color3.fromRGB(248, 250, 252),        -- #F8FAFC Bright White-Silver
 
-	TextPrimary = Color3.fromRGB(244, 250, 248),
-	TextSecondary = Color3.fromRGB(156, 178, 170),
-	TextMuted = Color3.fromRGB(102, 120, 114),
+	TextPrimary = Color3.fromRGB(241, 245, 249), -- #F1F5F9 Metallic White-Silver
+	TextSecondary = Color3.fromRGB(148, 163, 184), -- #94A3B8 Metallic Silver
+	TextMuted = Color3.fromRGB(100, 116, 139),   -- #64748B Muted Slate Silver
 }
 
 local Icons = {
@@ -337,7 +340,7 @@ local function BuildLogoBadge(parent, size, imageAsset, isCircle)
 			Text = "DF",
 			Font = Enum.Font.GothamBold,
 			TextSize = math.floor(size * 0.42),
-			TextColor3 = Theme.AccentNeon,
+			TextColor3 = Theme.SilverBright,
 			Parent = holder,
 		})
 	end
@@ -402,24 +405,24 @@ local function BuildCarShowcase(parent, sizeUDim, posUDim, zBase)
 		Parent = parent,
 	})
 
-	-- 360-degree continuously rotating Emerald Eclipse Ring behind the supercar
+	-- 360-degree continuously rotating Metallic Silver & Neon Red Eclipse Ring behind the supercar
 	local ringSize = math.floor(math.min(sizeUDim.X.Offset, sizeUDim.Y.Offset) * 0.92)
 	local eclipseRing = Create("Frame", {
 		Name = "EclipseRing",
 		Size = UDim2.fromOffset(ringSize, ringSize),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundColor3 = Theme.Accent,
-		BackgroundTransparency = 0.92,
+		BackgroundColor3 = Theme.Silver,
+		BackgroundTransparency = 0.9,
 		BorderSizePixel = 0,
 		ZIndex = zBase,
 		Parent = container,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.AccentNeon, Thickness = 1.6, Transparency = 0.35 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.8, Transparency = 0.22 }),
 		Create("UIGradient", {
 			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Theme.AccentNeon),
+				ColorSequenceKeypoint.new(0, Theme.SilverBright),
 				ColorSequenceKeypoint.new(0.5, Theme.Accent),
 				ColorSequenceKeypoint.new(1, Theme.BgDeep),
 			}),
@@ -439,13 +442,13 @@ local function BuildCarShowcase(parent, sizeUDim, posUDim, zBase)
 		Parent = container,
 	})
 
-	-- Laser Light Streak UIGradient sweeping across the car body every 2.5s
+	-- Laser Light Streak UIGradient (Metallic White-Silver + Neon Red LED #FF2A4B) sweeping every 2.5s
 	local laserGrad = Create("UIGradient", {
 		Color = ColorSequence.new({
 			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-			ColorSequenceKeypoint.new(0.42, Color3.fromRGB(255, 255, 255)),
-			ColorSequenceKeypoint.new(0.5, Theme.AccentNeon),
-			ColorSequenceKeypoint.new(0.58, Color3.fromRGB(255, 255, 255)),
+			ColorSequenceKeypoint.new(0.4, Theme.SilverBright),
+			ColorSequenceKeypoint.new(0.5, Theme.Accent),
+			ColorSequenceKeypoint.new(0.6, Theme.Silver),
 			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 255, 255)),
 		}),
 		Rotation = -18,
@@ -891,10 +894,10 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Size = UDim2.new(1, 0, 0, 24),
 		Position = UDim2.fromOffset(0, 126),
 		BackgroundTransparency = 1,
-		Text = "DUALFATE HUB",
+		Text = "DUALFATE",
 		Font = Enum.Font.GothamBold,
-		TextSize = 20,
-		TextColor3 = Theme.TextPrimary,
+		TextSize = 21,
+		TextColor3 = Theme.SilverBright, -- #F8FAFC
 		ZIndex = 95,
 		Parent = splash,
 	})
@@ -903,10 +906,10 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 		Size = UDim2.new(1, 0, 0, 16),
 		Position = UDim2.fromOffset(0, 150),
 		BackgroundTransparency = 1,
-		Text = "Z SERIES",
+		Text = "HUB - Z SERIES",
 		Font = Enum.Font.GothamBold,
 		TextSize = 11,
-		TextColor3 = Theme.AccentNeon,
+		TextColor3 = Theme.Accent, -- #FF2A4B
 		ZIndex = 95,
 		Parent = splash,
 	})
@@ -924,11 +927,19 @@ local function RunOnboardingFlow(screenGui, logoAsset, onComplete)
 
 	local loadFill = Create("Frame", {
 		Size = UDim2.fromScale(0, 1),
-		BackgroundColor3 = Theme.AccentNeon,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
 		ZIndex = 96,
 		Parent = loadTrack,
-	}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+	}, {
+		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Theme.Accent),
+				ColorSequenceKeypoint.new(1, Theme.Silver),
+			}),
+		}),
+	})
 
 	local barTw = TweenService:Create(loadFill, TweenInfo.new(1.5, Enum.EasingStyle.Quint, Enum.EasingDirection.Out), { Size = UDim2.fromScale(1, 1) })
 	barTw:Play()
@@ -1125,7 +1136,7 @@ function Library:CreateWindow(config)
 	end)
 
 	-- ========================================================================
-	-- MAIN WINDOW (560x340, #0D1012, 16px Radius, Mobile Safe Scaling)
+	-- MAIN WINDOW (560x340, #0A0B0D -> #111318 Carbon Black, 16px Radius, Mobile Safe Scaling)
 	-- ========================================================================
 	local BASE_W, BASE_H = 560, 340
 
@@ -1134,7 +1145,7 @@ function Library:CreateWindow(config)
 		Size = UDim2.fromOffset(BASE_W, BASE_H),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 22),
-		BackgroundColor3 = Theme.BgWindow,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BackgroundTransparency = 0.04,
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
@@ -1143,6 +1154,13 @@ function Library:CreateWindow(config)
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(0, 16) }),
 		Create("UIStroke", { Color = Theme.BorderMain, Thickness = 1.2 }),
+		Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Theme.BgDeep),
+				ColorSequenceKeypoint.new(1, Theme.BgWindow),
+			}),
+			Rotation = 135,
+		}),
 	})
 	activeMainFrame = mainFrame
 	isVisible = false
@@ -1238,18 +1256,25 @@ function Library:CreateWindow(config)
 		SetMenuVisible(false)
 	end)
 
-	-- Circular 42x42 Floating Toggle Button
+	-- Circular 42x42 Floating Toggle Button (Metallic Silver + Neon Red #FF2A4B Glow)
 	local floatBtn = Create("Frame", {
 		Name = "FloatingToggle",
 		Size = UDim2.fromOffset(42, 42),
 		Position = UDim2.new(0, 14, 0.5, -21),
-		BackgroundColor3 = Theme.BgDeep,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
 		ZIndex = 60,
 		Parent = screenGui,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.AccentNeon, Thickness = 1.6, Transparency = 0.15 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.8, Transparency = 0.1 }),
+		Create("UIGradient", {
+			Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(34, 38, 48)),
+				ColorSequenceKeypoint.new(1, Theme.BgDeep),
+			}),
+			Rotation = 135,
+		}),
 	})
 	if logoAsset ~= "" then
 		Create("ImageLabel", {
@@ -1268,7 +1293,7 @@ function Library:CreateWindow(config)
 			Text = "DF",
 			Font = Enum.Font.GothamBold,
 			TextSize = 15,
-			TextColor3 = Theme.AccentNeon,
+			TextColor3 = Theme.SilverBright,
 			ZIndex = 61,
 			Parent = floatBtn,
 		})
@@ -1417,7 +1442,7 @@ function Library:CreateWindow(config)
 	local banner = Create("Frame", {
 		Name = "DashboardBanner",
 		Size = UDim2.new(1, 0, 0, 114),
-		BackgroundColor3 = Theme.BgCard,
+		BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 		BorderSizePixel = 0,
 		ClipsDescendants = true,
 		Parent = homePage,
@@ -1426,9 +1451,9 @@ function Library:CreateWindow(config)
 		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.1, Transparency = 0.45 }),
 		Create("UIGradient", {
 			Color = ColorSequence.new({
-				ColorSequenceKeypoint.new(0, Color3.fromRGB(12, 34, 26)),
-				ColorSequenceKeypoint.new(0.55, Color3.fromRGB(15, 22, 24)),
-				ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 16, 18)),
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(36, 12, 20)),
+				ColorSequenceKeypoint.new(0.5, Color3.fromRGB(19, 21, 26)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(10, 11, 13)),
 			}),
 			Rotation = 25,
 		}),
@@ -1445,7 +1470,7 @@ function Library:CreateWindow(config)
 		Parent = banner,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.AccentNeon, Thickness = 1.6, Transparency = 0.2 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1.6, Transparency = 0.2 }),
 	})
 	task.spawn(function()
 		pcall(function()
@@ -1456,12 +1481,12 @@ function Library:CreateWindow(config)
 
 	Create("TextLabel", {
 		Size = UDim2.new(1, -180, 0, 22),
-		Position = UDim2.fromOffset(88, 22),
+		Position = UDim2.fromOffset(88, 20),
 		BackgroundTransparency = 1,
 		Text = LocalPlayer.DisplayName,
 		Font = Enum.Font.GothamBold,
 		TextSize = 16,
-		TextColor3 = Theme.TextPrimary,
+		TextColor3 = Theme.SilverBright,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTruncate = Enum.TextTruncate.AtEnd,
 		Parent = banner,
@@ -1473,7 +1498,7 @@ function Library:CreateWindow(config)
 
 	local seaBadge = Create("TextLabel", {
 		Size = UDim2.fromOffset(170, 20),
-		Position = UDim2.fromOffset(88, 48),
+		Position = UDim2.fromOffset(88, 46),
 		BackgroundColor3 = Theme.AccentDeep,
 		Text = T(seaName),
 		Font = Enum.Font.GothamBold,
@@ -1482,18 +1507,18 @@ function Library:CreateWindow(config)
 		Parent = banner,
 	}, {
 		Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
-		Create("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.4 }),
+		Create("UIStroke", { Color = Theme.Accent, Thickness = 1, Transparency = 0.35 }),
 	})
 	BindText(seaBadge, seaName)
 
 	local perfBadge = Create("TextLabel", {
-		Size = UDim2.fromOffset(170, 16),
+		Size = UDim2.fromOffset(180, 16),
 		Position = UDim2.fromOffset(88, 74),
 		BackgroundTransparency = 1,
-		Text = "DUALFATE Z SERIES",
-		Font = Enum.Font.GothamMedium,
+		Text = "DUALFATE • HUB - Z SERIES",
+		Font = Enum.Font.GothamBold,
 		TextSize = 10,
-		TextColor3 = Theme.TextSecondary,
+		TextColor3 = Theme.Accent,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		Parent = banner,
 	})
@@ -1872,10 +1897,18 @@ function Library:CreateWindow(config)
 
 			local fill = Create("Frame", {
 				Size = UDim2.fromScale(initialRatio, 1),
-				BackgroundColor3 = Theme.AccentNeon,
+				BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 				BorderSizePixel = 0,
 				Parent = track,
-			}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+			}, {
+				Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+				Create("UIGradient", {
+					Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Theme.Accent),
+						ColorSequenceKeypoint.new(1, Theme.Silver),
+					}),
+				}),
+			})
 
 			RegisterItem(container, titleText)
 
@@ -2184,18 +2217,29 @@ function Library:CreateWindow(config)
 			local initPct = (maxVal > minVal) and ((currentVal - minVal) / (maxVal - minVal)) or 0
 			local barFill = Create("Frame", {
 				Size = UDim2.fromScale(initPct, 1),
-				BackgroundColor3 = Theme.Accent,
+				BackgroundColor3 = Color3.fromRGB(255, 255, 255),
 				BorderSizePixel = 0,
 				Parent = barBg,
-			}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+			}, {
+				Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+				Create("UIGradient", {
+					Color = ColorSequence.new({
+						ColorSequenceKeypoint.new(0, Theme.Accent),
+						ColorSequenceKeypoint.new(1, Theme.Silver),
+					}),
+				}),
+			})
 
 			local thumb = Create("Frame", {
 				Size = UDim2.fromOffset(12, 12),
 				Position = UDim2.new(initPct, -6, 0.5, -6),
-				BackgroundColor3 = Theme.AccentNeon,
+				BackgroundColor3 = Theme.Knob,
 				BorderSizePixel = 0,
 				Parent = barBg,
-			}, { Create("UICorner", { CornerRadius = UDim.new(1, 0) }) })
+			}, {
+				Create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+				Create("UIStroke", { Color = Theme.Accent, Thickness = 1.4 }),
+			})
 
 			local obj = { Value = currentVal }
 			local function RoundVal(n)
@@ -2726,7 +2770,7 @@ function Library:CreateWindow(config)
 					Text = title,
 					Font = Enum.Font.GothamBold,
 					TextSize = 12,
-					TextColor3 = Color3.fromRGB(16, 185, 129), -- #10B981
+					TextColor3 = Theme.Accent, -- #FF2A4B
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = infoCard,
@@ -2740,7 +2784,7 @@ function Library:CreateWindow(config)
 					Text = (currentLang == "vi") and "Chưa xuất hiện" or "Not Spawned",
 					Font = Enum.Font.GothamBold,
 					TextSize = 14,
-					TextColor3 = Color3.fromRGB(243, 244, 246), -- #F3F4F6
+					TextColor3 = Theme.TextPrimary, -- #F1F5F9
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Parent = infoCard,
