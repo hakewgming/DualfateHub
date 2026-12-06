@@ -1649,6 +1649,132 @@ do
 			end
 		end
 	end
+	local function GlobalBoatFastTravel(goalCF)
+		if not getgenv().AutoBuyBoatTravel then
+			return
+		end
+		if not plr.Character or not plr.Character:FindFirstChild("HumanoidRootPart") then
+			return
+		end
+		local hrp = plr.Character.HumanoidRootPart
+		local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+		if not hum or hum.Health <= 0 then
+			return
+		end
+		local flatDist = (Vector3.new(goalCF.Position.X, 0, goalCF.Position.Z) - Vector3.new(hrp.Position.X, 0, hrp.Position.Z)).Magnitude
+		if flatDist < 1200 or goalCF.Position.X > 30000 then
+			return
+		end
+		if tick() < (_G._GlobalBoatCooldown or 0) then
+			return
+		end
+
+		local function findBoat(maxD)
+			local boats = workspace:FindFirstChild("Boats")
+			if not boats then return nil, nil end
+			local bestB, bestS, bestD = nil, nil, maxD or 550
+			for _, b in ipairs(boats:GetChildren()) do
+				if b:IsA("Model") then
+					local owner = b:FindFirstChild("Owner")
+					local isMine = (owner and tostring(owner.Value) == plr.Name) or not owner
+					local seat = b:FindFirstChildWhichIsA("VehicleSeat", true)
+					if isMine and seat and (not seat.Occupant or seat.Occupant.Parent == plr.Character) then
+						local d = (seat.Position - hrp.Position).Magnitude
+						if d < bestD then
+							bestD, bestB, bestS = d, b, seat
+						end
+					end
+				end
+			end
+			return bestB, bestS
+		end
+
+		local boat, seat = findBoat(500)
+		if not boat then
+			local npcs = workspace:FindFirstChild("NPCs")
+			local dealer, bestD = nil, 550
+			if npcs then
+				for _, npc in ipairs(npcs:GetChildren()) do
+					if npc:IsA("Model") and string.find(string.lower(npc.Name), "boat dealer", 1, true) then
+						local d = (npc:GetPivot().Position - hrp.Position).Magnitude
+						if d < bestD then
+							bestD, dealer = d, npc
+						end
+					end
+				end
+			end
+			if not dealer then
+				return
+			end
+			local dPos = dealer:GetPivot().Position
+			if (hrp.Position - dPos).Magnitude > 14 then
+				hrp.CFrame = CFrame.new(dPos + Vector3.new(0, 3, 4))
+				task.wait(0.2)
+			end
+			pcall(function()
+				replicated.Remotes.CommF_:InvokeServer("BuyBoat", "Dinghy")
+			end)
+			task.wait(0.6)
+			boat, seat = findBoat(600)
+			if not boat or not seat then
+				_G._GlobalBoatCooldown = tick() + 10
+				return
+			end
+		end
+
+		-- Sit on boat and glide strictly on water surface (never lift boat into the sky)
+		hrp.CFrame = seat.CFrame + Vector3.new(0, 2, 0)
+		task.wait(0.2)
+
+		local waterY = seat.Position.Y
+		local targetFlat = Vector3.new(goalCF.Position.X, waterY, goalCF.Position.Z)
+		local boatSpeed = 320
+		local t0 = tick()
+
+		for _, p in ipairs(boat:GetDescendants()) do
+			if p:IsA("BasePart") then
+				pcall(function() p.CanCollide = false end)
+			end
+		end
+
+		while getgenv().AutoBuyBoatTravel
+			and shouldTween
+			and boat and boat.Parent
+			and seat and seat.Parent
+			and hum and hum.Health > 0
+			and tick() - t0 < 35 do
+			local curPos = Vector3.new(seat.Position.X, waterY, seat.Position.Z)
+			local rem = (targetFlat - curPos).Magnitude
+			if rem <= 180 then
+				break
+			end
+			local dir = (targetFlat - curPos).Unit
+			local step = math.min(rem, boatSpeed * 0.08)
+			local nextCF = CFrame.new(curPos + dir * step, targetFlat)
+			pcall(function()
+				boat:PivotTo(nextCF)
+				seat.AssemblyLinearVelocity = Vector3.zero
+				seat.AssemblyAngularVelocity = Vector3.zero
+			end)
+			task.wait(0.08)
+		end
+
+		-- Stand up and delete boat on arrival before final island ascent
+		if hum and hum.Sit then
+			hum.Sit = false
+			task.wait(0.1)
+		end
+		if boat and boat.Parent then
+			pcall(function()
+				boat:Destroy()
+			end)
+		end
+		if Part and Part.Parent == workspace and plr.Character and plr.Character:FindFirstChild("HumanoidRootPart") then
+			Part.CFrame = plr.Character.HumanoidRootPart.CFrame
+		end
+		_G._GlobalBoatCooldown = tick() + 4
+	end
+
 	_tp = function(p53)
 		local cFrame3
 
@@ -1679,6 +1805,9 @@ do
 		end)
 		pcall(function()
 			requestentrance(p53)
+		end)
+		pcall(function()
+			GlobalBoatFastTravel(cFrame3)
 		end)
 
 		if sea3 then
@@ -2482,6 +2611,8 @@ do
 		Text = "Auto Buy Boat Travel",
 		Default = false,
 		Callback = function(v)
+			getgenv().AutoBuyBoatTravel = v
+			_G.AutoBuyBoatTravel = v
 			if secretAPI then secretAPI.SetSetting("Auto Buy Boat Travel", v) end
 		end
 	})
@@ -6892,6 +7023,20 @@ do
 						Duration = 3
 					})
 				end
+			end
+		end
+	})
+	GRP_Settings_Settings_Configure:AddToggle("Global_Auto_Buy_Boat", {
+		Text = "Auto Buy Boat Travel",
+		Default = false,
+		Callback = function(v)
+			getgenv().AutoBuyBoatTravel = v
+			_G.AutoBuyBoatTravel = v
+			local env = (type(getgenv) == "function" and getgenv()) or _G
+			if env and env.DualfateSecretAPI then
+				pcall(function()
+					env.DualfateSecretAPI.SetSetting("Auto Buy Boat Travel", v)
+				end)
 			end
 		end
 	})
