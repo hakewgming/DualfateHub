@@ -1204,7 +1204,7 @@ do
 	task.spawn(function()
 		while task.wait() do
 			if Part and Part.Parent == workspace then
-				if shouldTween then
+				if shouldTween or _G._ActiveTween then
 					getgenv().OnFarm = true
 				else
 					getgenv().OnFarm = false
@@ -1814,7 +1814,6 @@ do
 
 		local HumanoidRootPart = plr.Character.HumanoidRootPart
 
-		getgenv().OnFarm = false
 		pcall(function()
 			if CanBypassTeleport(cFrame3) then
 				BypassTP(cFrame3)
@@ -1868,34 +1867,42 @@ do
 		end
 
 		local Magnitude = (cFrame3.Position - HumanoidRootPart.Position).Magnitude
-		local tweenInfo = TweenInfo.new(Magnitude / (Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or getgenv().TweenSpeedFar or 150), Enum.EasingStyle.Linear)
+		local speed = Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or (getgenv().TweenSpeedFar or 150)
+		local duration = math.max(0.01, Magnitude / math.max(1, speed))
+		local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear)
 		local tween = game:GetService("TweenService"):Create(Part, tweenInfo, {
 			CFrame = CFrame.new(cFrame3.Position)
 		})
 		_G._ActiveTween = tween
 
-		if plr.Character.Humanoid.Sit == true then
+		local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Sit == true then
 			Part.CFrame = CFrame.new(Part.Position.X, cFrame3.Y, Part.Position.Z)
 		end
 
+		getgenv().OnFarm = true
 		tween:Play()
 		task.spawn(function()
 			while tween.PlaybackState == Enum.PlaybackState.Playing do
-				if shouldTween then
-					task.wait(0.1)
-				else
-					tween:Cancel()
-					getgenv().OnFarm = false
-
+				if _G._ActiveTween ~= tween then
+					pcall(function()
+						tween:Cancel()
+					end)
 					return
 				end
+				task.wait(0.05)
 			end
 
-			if shouldTween then
+			if _G._ActiveTween ~= tween then
+				return
+			end
+
+			if tween.PlaybackState == Enum.PlaybackState.Completed then
 				getgenv().OnFarm = true
 			else
 				getgenv().OnFarm = false
 			end
+			_G._ActiveTween = nil
 		end)
 
 		return tween
@@ -1910,7 +1917,7 @@ end
 TeleportToTarget = function(p55)
 	local v207 = _tp(p55)
 
-	if v207 then
+	if v207 and v207.PlaybackState == Enum.PlaybackState.Playing then
 		v207.Completed:Wait()
 	end
 
@@ -3296,41 +3303,68 @@ do
 		return nil
 	end
 
-	local function FlyUntilArrivedOrMobFound(targetCF, mobLower)
-		if not targetCF then return end
-		local char = plr.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not hrp then return end
-
-		if (hrp.Position - targetCF.Position).Magnitude > 25 then
-			local tw = _tp(targetCF)
-			local deadline = os.clock() + 12
-			while _G.Level and hrp.Parent and os.clock() < deadline do
-				if FindAliveTarget(mobLower) then
-					break
-				end
-				if (hrp.Position - targetCF.Position).Magnitude <= 30 then
-					break
-				end
-				if tw and tw.PlaybackState ~= Enum.PlaybackState.Playing then
-					break
-				end
-				task.wait(0.15)
-			end
+	local function AutoFarmLog(msg)
+		if _G.DebugAutoFarm == true or (type(getgenv) == "function" and getgenv().DebugAutoFarm == true) then
+			print("[AutoFarm] " .. tostring(msg))
 		end
 	end
 
+	local function FlyUntilArrivedOrMobFound(targetCF, mobLower)
+		if not targetCF then
+			AutoFarmLog("Target spawn CFrame is nil")
+			return false
+		end
+		local char = plr.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then
+			AutoFarmLog("HumanoidRootPart nil before move")
+			return false
+		end
+
+		if (hrp.Position - targetCF.Position).Magnitude > 25 then
+			AutoFarmLog("Moving To Mob")
+			local tw = _tp(targetCF)
+			local deadline = os.clock() + 12
+			while _G.Level and hrp and hrp.Parent and plr.Character == char and os.clock() < deadline do
+				if FindAliveTarget(mobLower) then
+					AutoFarmLog("Tween Completed (mob streamed in)")
+					return true
+				end
+				if (hrp.Position - targetCF.Position).Magnitude <= 30 then
+					AutoFarmLog("Tween Completed")
+					return true
+				end
+				if tw and tw.PlaybackState == Enum.PlaybackState.Completed then
+					AutoFarmLog("Tween Completed")
+					return true
+				elseif tw and tw.PlaybackState == Enum.PlaybackState.Cancelled then
+					AutoFarmLog("Tween Cancelled — retrying next tick")
+					return false
+				end
+				task.wait(0.15)
+			end
+			return (hrp.Parent ~= nil and (hrp.Position - targetCF.Position).Magnitude <= 35)
+		end
+		return true
+	end
+
 	task.spawn(function()
+		local loggedStart = false
 		while task.wait(Sec) do
 			if _G.Level then
+				if not loggedStart then
+					AutoFarmLog("Starting")
+					loggedStart = true
+				end
 				local exitTo
 
 				repeat
-					pcall(function()
+					local okLoop, loopErr = pcall(function()
 						local Character = plr.Character or plr.CharacterAdded:Wait()
-						local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
+						local HumanoidRootPart = Character and Character:WaitForChild("HumanoidRootPart", 5)
 
-						if not HumanoidRootPart then
+						if not HumanoidRootPart or not HumanoidRootPart.Parent then
+							AutoFarmLog("HumanoidRootPart nil — waiting for respawn")
 							return
 						end
 
@@ -3390,9 +3424,11 @@ do
 							u286 = true
 							u287 = false
 
+							AutoFarmLog("Detecting Quest")
 							local v329 = QuestNeta()
 
 							if not v329 or not v329[1] then
+								AutoFarmLog("QuestNeta returned empty — waiting")
 								task.wait(1)
 
 								return
@@ -3428,13 +3464,16 @@ do
 								end
 
 								if not Quest then
+									AutoFarmLog("Quest GUI not updated yet — retrying")
 									return
 								end
+								AutoFarmLog("Quest Accepted")
 							end
 
 							local v332 = tostring(v329[1])
 							local v332Lower = string.lower(v332)
 							Mon = v332
+							AutoFarmLog("Searching Mob")
 
 							-- Helper: pick closest alive enemy matching quest mob (or any nearest alive enemy if fallback=true)
 							local function PickBestEnemy(allowAnyNearest)
@@ -3488,6 +3527,8 @@ do
 
 								if targetSpawnCF then
 									FlyUntilArrivedOrMobFound(targetSpawnCF, v332Lower)
+								else
+									AutoFarmLog("No spawn found for " .. v332)
 								end
 
 								-- Re-scan after flying; fallback to nearest alive enemy (AutoFarmNear style) so never stuck idle
@@ -3496,11 +3537,19 @@ do
 
 							-- AutoFarmNear proven combat loop: tight wait() + t9.Kill until target dies or quest completes
 							if targetEnemy then
+								AutoFarmLog("Mob Found")
+								AutoFarmLog("Starting Combat")
 								if not _G.SelectWeapon then
 									pcall(weaponSc, "Melee")
 								end
 								while _G.Level and targetEnemy and targetEnemy.Parent do
 									wait()
+									local myChar = plr.Character
+									local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+									if not myHrp then
+										AutoFarmLog("Character respawned during combat")
+										break
+									end
 									local hum = targetEnemy:FindFirstChild("Humanoid")
 									local hrp = targetEnemy:FindFirstChild("HumanoidRootPart")
 									if not hum or hum.Health <= 0 or not hrp then
@@ -3513,12 +3562,16 @@ do
 									end
 									t9.Kill(targetEnemy, _G.Level)
 									if not v301("Quest") then
+										AutoFarmLog("Quest Completed")
 										break
 									end
 								end
 							end
 						end
 					end)
+					if not okLoop then
+						AutoFarmLog("Loop error: " .. tostring(loopErr))
+					end
 					exitTo = nil
 
 					while task.wait(Sec) do
@@ -3528,6 +3581,7 @@ do
 							break
 						end
 
+						loggedStart = false
 						u287 = false
 						u286 = false
 					end
@@ -3536,6 +3590,7 @@ do
 				return
 			end
 
+			loggedStart = false
 			u287 = false
 			u286 = false
 		end
