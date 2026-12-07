@@ -1204,7 +1204,7 @@ do
 	task.spawn(function()
 		while task.wait() do
 			if Part and Part.Parent == workspace then
-				if shouldTween or _G._ActiveTween then
+				if shouldTween then
 					getgenv().OnFarm = true
 				else
 					getgenv().OnFarm = false
@@ -1814,6 +1814,7 @@ do
 
 		local HumanoidRootPart = plr.Character.HumanoidRootPart
 
+		getgenv().OnFarm = false
 		pcall(function()
 			if CanBypassTeleport(cFrame3) then
 				BypassTP(cFrame3)
@@ -1867,42 +1868,34 @@ do
 		end
 
 		local Magnitude = (cFrame3.Position - HumanoidRootPart.Position).Magnitude
-		local speed = Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or (getgenv().TweenSpeedFar or 150)
-		local duration = math.max(0.01, Magnitude / math.max(1, speed))
-		local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear)
+		local tweenInfo = TweenInfo.new(Magnitude / (Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or getgenv().TweenSpeedFar or 150), Enum.EasingStyle.Linear)
 		local tween = game:GetService("TweenService"):Create(Part, tweenInfo, {
 			CFrame = CFrame.new(cFrame3.Position)
 		})
 		_G._ActiveTween = tween
 
-		local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
-		if hum and hum.Sit == true then
+		if plr.Character.Humanoid.Sit == true then
 			Part.CFrame = CFrame.new(Part.Position.X, cFrame3.Y, Part.Position.Z)
 		end
 
-		getgenv().OnFarm = true
 		tween:Play()
 		task.spawn(function()
 			while tween.PlaybackState == Enum.PlaybackState.Playing do
-				if _G._ActiveTween ~= tween then
-					pcall(function()
-						tween:Cancel()
-					end)
+				if shouldTween then
+					task.wait(0.1)
+				else
+					tween:Cancel()
+					getgenv().OnFarm = false
+
 					return
 				end
-				task.wait(0.05)
 			end
 
-			if _G._ActiveTween ~= tween then
-				return
-			end
-
-			if tween.PlaybackState == Enum.PlaybackState.Completed then
+			if shouldTween then
 				getgenv().OnFarm = true
 			else
 				getgenv().OnFarm = false
 			end
-			_G._ActiveTween = nil
 		end)
 
 		return tween
@@ -1917,7 +1910,7 @@ end
 TeleportToTarget = function(p55)
 	local v207 = _tp(p55)
 
-	if v207 and v207.PlaybackState == Enum.PlaybackState.Playing then
+	if v207 then
 		v207.Completed:Wait()
 	end
 
@@ -3294,109 +3287,192 @@ do
 		["sea soldier"] = CFrame.new(-3028, 255, -9777),
 	}
 
+	-- [DF-FIX] Log chan doan. Dat getgenv().DF_DEBUG = true de xem ly do script dung im.
+	local function dfLog(...)
+		if getgenv().DF_DEBUG then
+			print("[DualfateHub:Level]", ...)
+		end
+	end
+
+	-- [DF-FIX] Vi tri quai cuoi cung nhin thay, theo ten (khong phan biet hoa thuong).
+	-- Quai chet/despawn van de lai vi tri, nen khi quai chua stream vao van co cho bay toi.
+	local LastSeenMobCF = {}
+
+	local function MobNameMatches(name, mobLower)
+		return string.find(string.lower(name), mobLower, 1, true) ~= nil
+	end
+
 	local function FindAliveTarget(mobLower)
 		for _, enemy in ipairs(workspace.Enemies:GetChildren()) do
-			if string.find(string.lower(enemy.Name), mobLower, 1, true) and t9.Alive(enemy) and enemy:FindFirstChild("HumanoidRootPart") then
+			if MobNameMatches(enemy.Name, mobLower) and t9.Alive(enemy) and enemy:FindFirstChild("HumanoidRootPart") then
 				return enemy
 			end
 		end
 		return nil
 	end
 
-	local function AutoFarmLog(msg)
-		if _G.DebugAutoFarm == true or (type(getgenv) == "function" and getgenv().DebugAutoFarm == true) then
-			print("[AutoFarm] " .. tostring(msg))
+	-- [DF-FIX] Tim diem bay toi cho quai quest tu nhieu nguon, theo thu tu uu tien.
+	-- Tra ve CFrame va ten nguon (de log).
+	local function ResolveMobSpawnCF(mobLower)
+		if LastSeenMobCF[mobLower] then
+			return LastSeenMobCF[mobLower] * CFrame.new(0, 20, 0), "lastSeen"
 		end
+
+		for _, repMob in ipairs(replicated:GetChildren()) do
+			if MobNameMatches(repMob.Name, mobLower) and t9.Alive(repMob) then
+				local rhrp = repMob:FindFirstChild("HumanoidRootPart")
+				if rhrp then
+					return rhrp.CFrame * CFrame.new(0, 20, 0), "ReplicatedStorage"
+				end
+			end
+		end
+
+		local worldOrigin = workspace:FindFirstChild("_WorldOrigin")
+		local enemySpawns = worldOrigin and worldOrigin:FindFirstChild("EnemySpawns")
+		if enemySpawns then
+			local myHrp = plr.Character and plr.Character:FindFirstChild("HumanoidRootPart")
+			local bestCF, bestDist = nil, math.huge
+			for _, sp in ipairs(enemySpawns:GetChildren()) do
+				-- Khop theo Name HOAC attribute DisplayName (ban cu chi khop Name)
+				local display = tostring(sp:GetAttribute("DisplayName") or "")
+				if MobNameMatches(sp.Name, mobLower) or (display ~= "" and MobNameMatches(display, mobLower)) then
+					local ok, pivot = pcall(function()
+						return sp:IsA("BasePart") and sp.CFrame or sp:GetPivot()
+					end)
+					if ok and typeof(pivot) == "CFrame" then
+						local d = myHrp and (pivot.Position - myHrp.Position).Magnitude or 0
+						if d < bestDist then
+							bestCF, bestDist = pivot, d
+						end
+					end
+				end
+			end
+			if bestCF then
+				return bestCF * CFrame.new(0, 20, 0), "EnemySpawns"
+			end
+		end
+
+		-- Mau quai trong ReplicatedStorage nhung khong qua kiem tra Alive (ban cu bo qua truong hop nay)
+		for _, repMob in ipairs(replicated:GetChildren()) do
+			if MobNameMatches(repMob.Name, mobLower) then
+				local rhrp = repMob:FindFirstChild("HumanoidRootPart")
+				if rhrp then
+					return rhrp.CFrame * CFrame.new(0, 20, 0), "ReplicatedStorage(noAliveCheck)"
+				end
+			end
+		end
+
+		if FallbackMobSpawns[mobLower] then
+			return FallbackMobSpawns[mobLower], "Fallback"
+		end
+
+		return nil, "none"
 	end
 
 	local function FlyUntilArrivedOrMobFound(targetCF, mobLower)
-		if not targetCF then
-			AutoFarmLog("Target spawn CFrame is nil")
-			return false
-		end
+		if not targetCF then return end
 		local char = plr.Character
 		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not hrp then
-			AutoFarmLog("HumanoidRootPart nil before move")
-			return false
-		end
+		if not hrp then return end
 
 		if (hrp.Position - targetCF.Position).Magnitude > 25 then
-			AutoFarmLog("Moving To Mob")
 			local tw = _tp(targetCF)
 			local deadline = os.clock() + 12
-			while _G.Level and hrp and hrp.Parent and plr.Character == char and os.clock() < deadline do
+			while _G.Level and hrp.Parent and os.clock() < deadline do
 				if FindAliveTarget(mobLower) then
-					AutoFarmLog("Tween Completed (mob streamed in)")
-					return true
+					break
 				end
 				if (hrp.Position - targetCF.Position).Magnitude <= 30 then
-					AutoFarmLog("Tween Completed")
-					return true
+					break
 				end
-				if tw and tw.PlaybackState == Enum.PlaybackState.Completed then
-					AutoFarmLog("Tween Completed")
-					return true
-				elseif tw and tw.PlaybackState == Enum.PlaybackState.Cancelled then
-					AutoFarmLog("Tween Cancelled — retrying next tick")
-					return false
+				-- [DF-FIX] Ban cu break ngay khi PlaybackState ~= Playing (ke ca Begin/Paused).
+				-- Gio chi coi la ket thuc khi tween that su Completed/Cancelled; van co deadline 12 giay.
+				if tw and (tw.PlaybackState == Enum.PlaybackState.Completed or tw.PlaybackState == Enum.PlaybackState.Cancelled) then
+					break
 				end
 				task.wait(0.15)
 			end
-			return (hrp.Parent ~= nil and (hrp.Position - targetCF.Position).Magnitude <= 35)
 		end
-		return true
 	end
 
+	-- [DF-FIX] Chon quai: uu tien quai dung ten quest; neu khong co, quai bat ky gan nhat.
+	local function PickBestEnemy(root, mobLower, allowAnyNearest)
+		local myPos = root.Position
+		local bestQuest, bestQuestDist = nil, math.huge
+		local bestAny, bestAnyDist = nil, math.huge
+		for _, child in pairs(workspace.Enemies:GetChildren()) do
+			local hum = child:FindFirstChild("Humanoid")
+			local ehrp = child:FindFirstChild("HumanoidRootPart")
+			if hum and ehrp and hum.Health > 0 then
+				local d = (ehrp.Position - myPos).Magnitude
+				if MobNameMatches(child.Name, mobLower) then
+					LastSeenMobCF[mobLower] = ehrp.CFrame
+					if d < bestQuestDist then
+						bestQuest, bestQuestDist = child, d
+					end
+				elseif allowAnyNearest and d < bestAnyDist then
+					bestAny, bestAnyDist = child, d
+				end
+			end
+		end
+		return bestQuest or bestAny
+	end
+
+	-- [DF-FIX] Moc thoi gian de khong chot vinh vien nhanh "submerged" nhu ban cu.
+	local submergedRetryAt = 0
+
 	task.spawn(function()
-		local loggedStart = false
 		while task.wait(Sec) do
 			if _G.Level then
-				if not loggedStart then
-					AutoFarmLog("Starting")
-					loggedStart = true
-				end
 				local exitTo
 
 				repeat
-					local okLoop, loopErr = pcall(function()
+					pcall(function()
 						local Character = plr.Character or plr.CharacterAdded:Wait()
-						local HumanoidRootPart = Character and Character:WaitForChild("HumanoidRootPart", 5)
+						local HumanoidRootPart = Character:WaitForChild("HumanoidRootPart")
 
-						if not HumanoidRootPart or not HumanoidRootPart.Parent then
-							AutoFarmLog("HumanoidRootPart nil — waiting for respawn")
+						if not HumanoidRootPart then
 							return
 						end
 
 						local Value = plr.Data.Level.Value
 						local v323 = v293()
 
-						if World3 and Value >= 2600 and not (v323 or u287 or u286) then
+						-- [DF-FIX] Ban cu: sau lan di tau ngam dau tien dat u286 = true va khong bao gio thu lai.
+						-- Neu lan di do that bai (v323 van false) thi CA HAI nhanh if/elseif deu sai
+						-- (Value >= 2600, World3, khong o dao chim) => khong lam gi, dung im mai.
+						-- Gio: thu lai sau moi 20 giay thay vi chot.
+						local needSubmerged = World3 and Value >= 2600 and not v323
+
+						if needSubmerged and os.clock() >= submergedRetryAt then
 							u287 = true
+							submergedRetryAt = os.clock() + 20
 
 							local cFrame = CFrame.new(-16269.7041, 25.2288494, 1373.65955)
 							local n2 = 0
 
+							-- [DF-FIX] Ban cu thoat sau 20 lan lap (~2 giay) du chua toi noi, roi goi
+							-- remote tau ngam khi con dang bay. Gio cho toi that su (toi da ~30 giay).
 							while true do
 								task.wait(Sec)
 								_tp(cFrame)
 								n2 += 1
 
-								if _G.Level then
-									if (HumanoidRootPart.Position - cFrame.Position).Magnitude <= 8 or n2 > 20 then
-										break
-									end
-								else
+								if not _G.Level then
+									break
+								end
+
+								if (HumanoidRootPart.Position - cFrame.Position).Magnitude <= 8 or n2 > 300 then
 									break
 								end
 							end
 
 							if not _G.Level then
 								u287 = false
-
 								return
 							end
 
+							dfLog("arrived near submarine NPC, dist =", (HumanoidRootPart.Position - cFrame.Position).Magnitude)
 							task.wait(1)
 							pcall(function()
 								game:GetService("ReplicatedStorage").Modules.Net:FindFirstChild("RF/SubmarineWorkerSpeak"):InvokeServer(unpack({ "TravelToSubmergedIsland" }))
@@ -3420,15 +3496,19 @@ do
 							task.wait(2)
 							u286 = true
 							u287 = false
-						elseif v323 or Value < 2600 or not World3 then
+						elseif needSubmerged then
+							-- Dang cho cooldown thu lai, khong dung im trong luc cho.
+							dfLog("not in submerged area yet, retry in", math.ceil(submergedRetryAt - os.clock()), "s")
+							task.wait(1)
+							return
+						else
 							u286 = true
 							u287 = false
 
-							AutoFarmLog("Detecting Quest")
 							local v329 = QuestNeta()
 
 							if not v329 or not v329[1] then
-								AutoFarmLog("QuestNeta returned empty — waiting")
+								dfLog("QuestNeta returned no mob for level", Value)
 								task.wait(1)
 
 								return
@@ -3454,7 +3534,7 @@ do
 										local waitDeadline = os.clock() + 10
 										repeat
 											task.wait(0.15)
-										until not _G.Level or not HumanoidRootPart.Parent or (HumanoidRootPart.Position - v331.Position).Magnitude <= 20 or (tw and tw.PlaybackState ~= Enum.PlaybackState.Playing) or os.clock() >= waitDeadline
+										until not _G.Level or not HumanoidRootPart.Parent or (HumanoidRootPart.Position - v331.Position).Magnitude <= 20 or (tw and (tw.PlaybackState == Enum.PlaybackState.Completed or tw.PlaybackState == Enum.PlaybackState.Cancelled)) or os.clock() >= waitDeadline
 									end
 									if _G.Level and HumanoidRootPart.Parent and (HumanoidRootPart.Position - v331.Position).Magnitude <= 28 then
 										Quest = v313(v329[3], v329[2], v329[5] or v329[1])
@@ -3464,114 +3544,62 @@ do
 								end
 
 								if not Quest then
-									AutoFarmLog("Quest GUI not updated yet — retrying")
+									dfLog("quest not accepted:", v329[3], v329[2])
 									return
 								end
-								AutoFarmLog("Quest Accepted")
 							end
 
 							local v332 = tostring(v329[1])
 							local v332Lower = string.lower(v332)
 							Mon = v332
-							AutoFarmLog("Searching Mob")
 
-							-- Helper: pick closest alive enemy matching quest mob (or any nearest alive enemy if fallback=true)
-							local function PickBestEnemy(allowAnyNearest)
-								local myPos = HumanoidRootPart.Position
-								local bestQuest, bestQuestDist = nil, math.huge
-								local bestAny, bestAnyDist = nil, math.huge
-								for _, child in pairs(workspace.Enemies:GetChildren()) do
-									local hum = child:FindFirstChild("Humanoid")
-									local hrp = child:FindFirstChild("HumanoidRootPart")
-									if hum and hrp and hum.Health > 0 then
-										local d = (hrp.Position - myPos).Magnitude
-										if string.find(string.lower(child.Name), v332Lower, 1, true) then
-											if d < bestQuestDist then
-												bestQuest, bestQuestDist = child, d
-											end
-										elseif allowAnyNearest and d < bestAnyDist then
-											bestAny, bestAnyDist = child, d
-										end
-									end
-								end
-								return bestQuest or bestAny
-							end
+							local targetEnemy = PickBestEnemy(HumanoidRootPart, v332Lower, false)
 
-							local targetEnemy = PickBestEnemy(false)
-
-							-- If quest mob not streamed in yet, fly to its spawn area first
+							-- Quai quest chua stream vao: bay toi khu spawn cua no truoc
 							if not targetEnemy then
-								local targetSpawnCF = nil
-								for _, repMob in ipairs(replicated:GetChildren()) do
-									if string.find(string.lower(repMob.Name), v332Lower, 1, true) and t9.Alive(repMob) and repMob:FindFirstChild("HumanoidRootPart") then
-										targetSpawnCF = repMob.HumanoidRootPart.CFrame * CFrame.new(0, 20, 0)
-										break
-									end
-								end
-
-								if not targetSpawnCF then
-									local enemySpawns = workspace:FindFirstChild("_WorldOrigin") and workspace._WorldOrigin:FindFirstChild("EnemySpawns")
-									if enemySpawns then
-										for _, sp in ipairs(enemySpawns:GetChildren()) do
-											if string.find(string.lower(sp.Name), v332Lower, 1, true) then
-												targetSpawnCF = sp.CFrame * CFrame.new(0, 20, 0)
-												break
-											end
-										end
-									end
-								end
-
-								if not targetSpawnCF and FallbackMobSpawns[v332Lower] then
-									targetSpawnCF = FallbackMobSpawns[v332Lower]
-								end
+								local targetSpawnCF, source = ResolveMobSpawnCF(v332Lower)
+								dfLog("no", v332, "in workspace.Enemies; spawn source =", source)
 
 								if targetSpawnCF then
 									FlyUntilArrivedOrMobFound(targetSpawnCF, v332Lower)
-								else
-									AutoFarmLog("No spawn found for " .. v332)
 								end
 
-								-- Re-scan after flying; fallback to nearest alive enemy (AutoFarmNear style) so never stuck idle
-								targetEnemy = PickBestEnemy(true)
+								targetEnemy = PickBestEnemy(HumanoidRootPart, v332Lower, true)
+
+								-- [DF-FIX] Ban cu: o day neu van khong co quai thi khong lam gi roi lap lai
+								-- sau 0.1 giay => nhan vat dung im. Gio cho quai respawn tai cho thay vi bo.
+								if not targetEnemy then
+									dfLog("still no target for", v332, "- waiting for respawn")
+									task.wait(0.5)
+									return
+								end
 							end
 
-							-- AutoFarmNear proven combat loop: tight wait() + t9.Kill until target dies or quest completes
+							-- Vong danh: t9.Kill cho toi khi quai chet hoac het quest
 							if targetEnemy then
-								AutoFarmLog("Mob Found")
-								AutoFarmLog("Starting Combat")
 								if not _G.SelectWeapon then
 									pcall(weaponSc, "Melee")
 								end
 								while _G.Level and targetEnemy and targetEnemy.Parent do
 									wait()
-									local myChar = plr.Character
-									local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
-									if not myHrp then
-										AutoFarmLog("Character respawned during combat")
-										break
-									end
 									local hum = targetEnemy:FindFirstChild("Humanoid")
-									local hrp = targetEnemy:FindFirstChild("HumanoidRootPart")
-									if not hum or hum.Health <= 0 or not hrp then
+									local ehrp = targetEnemy:FindFirstChild("HumanoidRootPart")
+									if not hum or hum.Health <= 0 or not ehrp then
 										break
 									end
 									Mon = targetEnemy.Name
-									PosMon = hrp.Position
+									PosMon = ehrp.Position
 									if not _G.SelectWeapon then
 										pcall(weaponSc, "Melee")
 									end
 									t9.Kill(targetEnemy, _G.Level)
 									if not v301("Quest") then
-										AutoFarmLog("Quest Completed")
 										break
 									end
 								end
 							end
 						end
 					end)
-					if not okLoop then
-						AutoFarmLog("Loop error: " .. tostring(loopErr))
-					end
 					exitTo = nil
 
 					while task.wait(Sec) do
@@ -3581,7 +3609,6 @@ do
 							break
 						end
 
-						loggedStart = false
 						u287 = false
 						u286 = false
 					end
@@ -3590,7 +3617,6 @@ do
 				return
 			end
 
-			loggedStart = false
 			u287 = false
 			u286 = false
 		end
