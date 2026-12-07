@@ -1204,7 +1204,7 @@ do
 	task.spawn(function()
 		while task.wait() do
 			if Part and Part.Parent == workspace then
-				if shouldTween then
+				if shouldTween or _G._ActiveTween then
 					getgenv().OnFarm = true
 				else
 					getgenv().OnFarm = false
@@ -1814,7 +1814,6 @@ do
 
 		local HumanoidRootPart = plr.Character.HumanoidRootPart
 
-		getgenv().OnFarm = false
 		pcall(function()
 			if CanBypassTeleport(cFrame3) then
 				BypassTP(cFrame3)
@@ -1868,34 +1867,42 @@ do
 		end
 
 		local Magnitude = (cFrame3.Position - HumanoidRootPart.Position).Magnitude
-		local tweenInfo = TweenInfo.new(Magnitude / (Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or getgenv().TweenSpeedFar or 150), Enum.EasingStyle.Linear)
+		local speed = Magnitude <= 15 and (getgenv().TweenSpeedNear or 180) or (getgenv().TweenSpeedFar or 150)
+		local duration = math.max(0.01, Magnitude / math.max(1, speed))
+		local tweenInfo = TweenInfo.new(duration, Enum.EasingStyle.Linear)
 		local tween = game:GetService("TweenService"):Create(Part, tweenInfo, {
 			CFrame = CFrame.new(cFrame3.Position)
 		})
 		_G._ActiveTween = tween
 
-		if plr.Character.Humanoid.Sit == true then
+		local hum = plr.Character and plr.Character:FindFirstChildOfClass("Humanoid")
+		if hum and hum.Sit == true then
 			Part.CFrame = CFrame.new(Part.Position.X, cFrame3.Y, Part.Position.Z)
 		end
 
+		getgenv().OnFarm = true
 		tween:Play()
 		task.spawn(function()
 			while tween.PlaybackState == Enum.PlaybackState.Playing do
-				if shouldTween then
-					task.wait(0.1)
-				else
-					tween:Cancel()
-					getgenv().OnFarm = false
-
+				if _G._ActiveTween ~= tween then
+					pcall(function()
+						tween:Cancel()
+					end)
 					return
 				end
+				task.wait(0.05)
 			end
 
-			if shouldTween then
+			if _G._ActiveTween ~= tween then
+				return
+			end
+
+			if tween.PlaybackState == Enum.PlaybackState.Completed then
 				getgenv().OnFarm = true
 			else
 				getgenv().OnFarm = false
 			end
+			_G._ActiveTween = nil
 		end)
 
 		return tween
@@ -1910,7 +1917,7 @@ end
 TeleportToTarget = function(p55)
 	local v207 = _tp(p55)
 
-	if v207 then
+	if v207 and v207.PlaybackState == Enum.PlaybackState.Playing then
 		v207.Completed:Wait()
 	end
 
@@ -3577,11 +3584,18 @@ do
 
 							-- Vong danh: t9.Kill cho toi khi quai chet hoac het quest
 							if targetEnemy then
+								dfLog("starting combat with", targetEnemy.Name)
 								if not _G.SelectWeapon then
 									pcall(weaponSc, "Melee")
 								end
 								while _G.Level and targetEnemy and targetEnemy.Parent do
 									wait()
+									local myChar = plr.Character
+									local myHrp = myChar and myChar:FindFirstChild("HumanoidRootPart")
+									if not myHrp then
+										dfLog("character respawned during combat")
+										break
+									end
 									local hum = targetEnemy:FindFirstChild("Humanoid")
 									local ehrp = targetEnemy:FindFirstChild("HumanoidRootPart")
 									if not hum or hum.Health <= 0 or not ehrp then
@@ -3594,6 +3608,7 @@ do
 									end
 									t9.Kill(targetEnemy, _G.Level)
 									if not v301("Quest") then
+										dfLog("quest completed")
 										break
 									end
 								end
